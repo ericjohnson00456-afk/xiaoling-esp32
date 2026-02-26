@@ -958,6 +958,16 @@ choice DISPLAY_ESP32S3_AUDIO_BOARD
         bool "ST7789 240*320"
 endchoice
 
+choice WAVESHARE_1_85C_REVISION
+    depends on BOARD_TYPE_WAVESHARE_ESP32_S3_TOUCH_LCD_1_85C
+    prompt "ESP32-S3-Touch-LCD-1.85C hardware version"
+    default WAVESHARE_1_85C_V1
+    config WAVESHARE_1_85C_V1
+        bool "V1.0 (I2S microphone and speaker)"
+    config WAVESHARE_1_85C_V2
+        bool "V2.0 (ES8311 and ES7210)"
+endchoice
+
 choice DISPLAY_STYLE
     prompt "Select display style"
     default USE_XIAOLING_MESSAGE_STYLE if LSPLATFORM
