@@ -19,6 +19,10 @@ private:
     const audio_codec_gpio_if_t* gpio_if_ = nullptr;
 
     esp_codec_dev_handle_t output_dev_ = nullptr;
+    int reference_gain_channel_ = -1;
+    float reference_gain_ = 0.0f;
+    esp_err_t ApplyInputGain();
+
     esp_codec_dev_handle_t input_dev_ = nullptr;
     std::mutex data_if_mutex_;
     // I2S0 只有一组 BOX 双工通道；ISR 统计放内部 RAM，不访问 PSRAM 对象。
@@ -35,7 +39,7 @@ public:
     BoxAudioCodec(void* i2c_master_handle, int input_sample_rate, int output_sample_rate,
         gpio_num_t mclk, gpio_num_t bclk, gpio_num_t ws, gpio_num_t dout, gpio_num_t din,
         gpio_num_t pa_pin, uint8_t es8311_addr, uint8_t es7210_addr, bool input_reference,
-        float input_gain = 30.0f);
+        float input_gain = 30.0f, int reference_gain_channel = -1, float reference_gain = 0.0f);
     virtual ~BoxAudioCodec();
 
     virtual void SetOutputVolume(int volume) override;
