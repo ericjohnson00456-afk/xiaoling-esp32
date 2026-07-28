@@ -1,12 +1,16 @@
 # ESP32-S31-Korvo-1 显示与按键对话
 
-适用于带 4.3 英寸 SUB3 屏幕、16 MiB Flash 和 Octal PSRAM 的 ESP32-S31-Korvo-1。使用 ES8389 和板载麦克风，播放需要接好扬声器。本配置关闭语音唤醒和 AEC，不启用摄像头。
+适用于带 4.3 英寸 SUB3 屏幕、16 MiB Flash 和 Octal PSRAM 的 ESP32-S31-Korvo-1。使用 ES8389 和板载麦克风，播放需要接好扬声器。本配置关闭语音唤醒和 AEC。
 
 ## 显示与触摸
 
 - 采用乐鑫 `esp32_s31_korvo_1` BSP 1.0.0~1 的 800×480 RGB565 时序，像素时钟为 18 MHz。GPIO40 输出像素时钟，GPIO38 控制显示使能。GPIO61 用作 BOOT 功能键。屏幕没有独立的 PWM 背光控制。
 - 小聆的 LVGL 界面使用一个 PSRAM 帧缓冲和一个 40 行的 DMA 绘制缓冲。启动时串口应出现 `RGB565 LCD ready: 800x480` 和 `UI manager ready, panel 800x480, lvgl=yes`。
 - GT1151 触摸控制器和 ES8389 共用 GPIO0、GPIO1 上的 I²C 总线。未检测到 GT1151 时仍可显示画面和使用 BOOT 键。
+
+## 摄像头
+
+支持 OV3660 摄像头，使用 8 位 DVP，SCCB 与音频和触摸共用 I²C 总线。
 
 ## 双麦采集与播放
 

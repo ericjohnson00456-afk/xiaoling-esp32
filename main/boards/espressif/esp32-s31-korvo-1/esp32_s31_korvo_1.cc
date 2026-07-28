@@ -3,6 +3,7 @@
 #include "codecs/es8389_audio_codec.h"
 #include "display/lcd_display.h"
 #include "config.h"
+#include "esp32_camera.h"
 
 #include <driver/i2c_master.h>
 #include <esp_lcd_panel_rgb.h>
@@ -54,6 +55,7 @@ private:
     i2c_master_bus_handle_t i2c_bus_ = nullptr;
     Button boot_button_{BOOT_BUTTON_GPIO};
     KorvoDisplay* display_ = nullptr;
+    Esp32Camera* camera_ = nullptr;
 
     void InitializeDisplay() {
         // ESP32-S31-Korvo-1 BSP 1.0.0~1, 800x480 SUB3 panel timings.
@@ -122,6 +124,48 @@ private:
         ESP_LOGI(kTag, "GT1151 touch ready");
     }
 
+    void InitializeCamera() {
+        static esp_cam_ctlr_dvp_pin_config_t dvp_pin_config = {
+            .data_width = CAM_CTLR_DATA_WIDTH_8,
+            .data_io = {
+                [0] = CAMERA_PIN_D0,
+                [1] = CAMERA_PIN_D1,
+                [2] = CAMERA_PIN_D2,
+                [3] = CAMERA_PIN_D3,
+                [4] = CAMERA_PIN_D4,
+                [5] = CAMERA_PIN_D5,
+                [6] = CAMERA_PIN_D6,
+                [7] = CAMERA_PIN_D7,
+            },
+            .vsync_io = CAMERA_PIN_VSYNC,
+            .de_io = CAMERA_PIN_HREF,
+            .pclk_io = CAMERA_PIN_PCLK,
+            .xclk_io = CAMERA_PIN_XCLK,
+        };
+
+        // 参数以官方 factory demo 的 BSP 实测值为准：
+        // SCCB 复用 codec 的 I2C 总线（10kHz），XCLK 20MHz。
+        esp_video_init_sccb_config_t sccb_config = {
+            .init_sccb = false,
+            .i2c_handle = i2c_bus_,
+            .freq = CAMERA_SCCB_FREQ_HZ,
+        };
+
+        esp_video_init_dvp_config_t dvp_config = {
+            .sccb_config = sccb_config,
+            .reset_pin = CAMERA_PIN_RESET,
+            .pwdn_pin = CAMERA_PIN_PWDN,
+            .dvp_pin = dvp_pin_config,
+            .xclk_freq = CAMERA_XCLK_FREQ_HZ,
+        };
+
+        esp_video_init_config_t video_config = {
+            .dvp = &dvp_config,
+        };
+
+        camera_ = new Esp32Camera(video_config);
+    }
+
 public:
     Esp32S31Korvo1() {
         i2c_master_bus_config_t bus_config = {
@@ -135,11 +179,16 @@ public:
         ESP_ERROR_CHECK(i2c_new_master_bus(&bus_config, &i2c_bus_));
         InitializeDisplay();
         InitializeTouch();
+        InitializeCamera();
         boot_button_.BindSystemActions();
     }
 
     Display* GetDisplay() override {
         return display_;
+    }
+
+    Camera* GetCamera() override {
+        return camera_ && camera_->IsAvailable() ? camera_ : nullptr;
     }
 
     AudioCodec* GetAudioCodec() override {
