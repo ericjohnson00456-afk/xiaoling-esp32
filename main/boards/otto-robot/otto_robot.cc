@@ -5,6 +5,7 @@
 #include <esp_lcd_panel_ops.h>
 #include <esp_lcd_panel_vendor.h>
 #include <esp_log.h>
+#include <esp_rom_sys.h>
 
 #include "application.h"
 #include "codecs/no_audio_codec.h"
@@ -37,6 +38,44 @@ private:
     bool has_camera_;
     
     bool DetectHardwareVersion() {
+        constexpr gpio_num_t kDetectGpio15 = GPIO_NUM_15;
+        constexpr gpio_num_t kDetectGpio16 = GPIO_NUM_16;
+        constexpr int kStableSampleCount = 8;
+        constexpr uint32_t kSettleTimeUs = 5000;
+        constexpr uint32_t kSampleIntervalUs = 1000;
+
+        gpio_config_t detect_config = {
+            .pin_bit_mask = (1ULL << kDetectGpio15) | (1ULL << kDetectGpio16),
+            .mode = GPIO_MODE_INPUT,
+            .pull_up_en = GPIO_PULLUP_DISABLE,
+            .pull_down_en = GPIO_PULLDOWN_ENABLE,
+            .intr_type = GPIO_INTR_DISABLE,
+        };
+        esp_err_t ret = gpio_config(&detect_config);
+        if (ret != ESP_OK) {
+            ESP_LOGE(TAG, "板型识别 GPIO 初始化失败: %s", esp_err_to_name(ret));
+            return false;
+        }
+
+        esp_rom_delay_us(kSettleTimeUs);
+        for (int sample = 0; sample < kStableSampleCount; ++sample) {
+            int gpio15_level = gpio_get_level(kDetectGpio15);
+            int gpio16_level = gpio_get_level(kDetectGpio16);
+            if (gpio15_level == 0 || gpio16_level == 0) {
+                ESP_LOGI(TAG, "板型识别: GPIO15=%d GPIO16=%d，判定为无摄像头版", gpio15_level,
+                         gpio16_level);
+                return false;
+            }
+            if (sample + 1 < kStableSampleCount) {
+                esp_rom_delay_us(kSampleIntervalUs);
+            }
+        }
+
+        ESP_LOGI(TAG, "板型识别: GPIO15/GPIO16 稳定为高，判定为摄像头版");
+        return true;
+    }
+
+    bool DetectCamera() {
         ledc_timer_config_t ledc_timer = {
             .speed_mode = LEDC_LOW_SPEED_MODE,
             .duty_resolution = LEDC_TIMER_2_BIT,
@@ -286,14 +325,11 @@ public:
                   camera_(nullptr),
                   has_camera_(false) {
         
-        has_camera_ = DetectHardwareVersion();
-        
-        if (has_camera_) 
-            hw_config_ = CAMERA_VERSION_CONFIG;
-        else 
-            hw_config_ = NON_CAMERA_VERSION_CONFIG;
-        
-        
+        // 摄像头版 GPIO15/16 有外部上拉，模组缺失时仍须使用该版接线。
+        const bool is_camera_board = DetectHardwareVersion();
+        hw_config_ = is_camera_board ? CAMERA_VERSION_CONFIG : NON_CAMERA_VERSION_CONFIG;
+        has_camera_ = is_camera_board && DetectCamera();
+
         InitializeSpi();
         InitializeLcdDisplay();
         InitializeButtons();
