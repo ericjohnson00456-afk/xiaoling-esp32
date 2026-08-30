@@ -266,6 +266,7 @@ Esp32Camera::Esp32Camera(
             case V4L2_PIX_FMT_RGB24:
                 return 0;
             case V4L2_PIX_FMT_RGB565:
+            case V4L2_PIX_FMT_RGB565X:  // byte-swapped to RGB565 in Capture()
                 return 1;
 #ifdef CONFIG_XIAOZHI_ENABLE_HARDWARE_JPEG_ENCODER
             case V4L2_PIX_FMT_YUV420:  // 软件 JPEG 编码器不支持 YUV420 格式
@@ -283,6 +284,7 @@ Esp32Camera::Esp32Camera(
             case V4L2_PIX_FMT_YUV422P:
                 return 10;
             case V4L2_PIX_FMT_RGB565:
+            case V4L2_PIX_FMT_RGB565X:  // byte-swapped to RGB565 in Capture()
                 return 11;
             case V4L2_PIX_FMT_RGB24:
                 return 12;
@@ -470,6 +472,8 @@ bool Esp32Camera::CaptureWithPreviewSize(uint16_t preview_width,
                                          uint16_t preview_height) {
 
     if (!streaming_on_ || video_fd_ < 0) {
+        ESP_LOGE(TAG, "Capture failed: camera did not initialize (streaming_on_=%d, video_fd_=%d)", streaming_on_,
+                 video_fd_);
         return false;
     }
 
@@ -490,6 +494,7 @@ bool Esp32Camera::CaptureWithPreviewSize(uint16_t preview_width,
             size_t expected_len = 0;
             switch (sensor_format_) {
                 case V4L2_PIX_FMT_RGB565:
+                case V4L2_PIX_FMT_RGB565X:
                 case V4L2_PIX_FMT_YUYV:
                 case V4L2_PIX_FMT_YUV422P:
                     expected_len = static_cast<size_t>(frame_.width) *
@@ -604,7 +609,6 @@ bool Esp32Camera::CaptureWithPreviewSize(uint16_t preview_width,
                 }
                 case V4L2_PIX_FMT_RGB565X: {
                     // 大端序的 RGB565 需要转换为小端序
-                    // 目前 esp_video 的大小端都会返回格式为 RGB565，不会返回格式为 RGB565X，此 case 用于未来版本兼容
                     auto src16 = (uint16_t*)mmap_buffers_[buf.index].start;
                     auto dst16 = (uint16_t*)frame_.data;
                     size_t pixel_count = (size_t)frame_.width * (size_t)frame_.height;
