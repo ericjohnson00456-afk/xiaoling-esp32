@@ -8,42 +8,28 @@
 
 ## 基础使用
 
-* idf version: v6.0-dev
+根据 ESP32-P4 的芯片修订号选择固件。显示屏型号由固件自动识别，
+支持 ILI9881C + GT911、ST7121 和 ST7123。ST7121 和 ST7123
+使用相同的触摸控制器地址，固件通过触摸固件版本区分两者。
 
-1. 调整 idf_component.yml
-
-将
-```yaml
-  espressif/esp_video:
-    version: ==1.3.1   # for compatibility. update version may need to modify this project code.
-    rules:
-    - if: target not in [esp32]
-```
-修改为
-```yaml
-  espressif/esp_video:
-    version: '==0.7.0'
-    rules:
-    - if: target not in [esp32]
-  espressif/esp_ipa: '==0.1.0'
-```
-
-2. 使用 release.py 编译
+使用 ESP-IDF 6.1.1，在仓库根目录选择一条命令构建。
 
 ```shell
-python ./scripts/release.py m5stack-tab5
+# ESP32-P4 Rev 0.1–1.99
+python scripts/build.py m5stack/tab5 --name m5stack-tab5
+
+# ESP32-P4 Rev 3.0–3.99
+python scripts/build.py m5stack/tab5 --name m5stack-tab5-p4x
 ```
 
-如需手动编译，请参考 `m5stack-tab5/config.json` 修改 menuconfig 对应选项。
-
-3. 编译烧录程序
+构建完成后烧录。
 
 ```shell
 idf.py flash monitor
 ```
 
 > [!NOTE]
-> 进入下载模式：长按复位按键（约 2 秒），直至内部绿色 LED 指示灯开始快速闪烁，松开按键。
+> 进入下载模式时长按电源键，待内部绿色 LED 快速闪烁后松开按键。
 
 
 ## log
