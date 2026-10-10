@@ -229,6 +229,23 @@ static constexpr uint32_t kPcbVersionMagic = 0x31434256;  // "VBC1"
 static RTC_NOINIT_ATTR uint32_t s_pcb_version_magic;
 static RTC_NOINIT_ATTR uint8_t s_pcb_version_cached;
 
+// Battery retries run only on its worker. Touch uses one checked transfer so
+// a failed sample cannot synthesize a press/release or stall other callbacks.
+static esp_err_t ReadPeripheralRegs(i2c_master_dev_handle_t device, uint8_t reg, uint8_t* data,
+                                    size_t length, int attempts) {
+    esp_err_t error = ESP_FAIL;
+    for (int attempt = 0; attempt < attempts; ++attempt) {
+        error = i2c_master_transmit_receive(device, &reg, 1, data, length, 50);
+        if (error == ESP_OK)
+            return ESP_OK;
+        if (error != ESP_ERR_TIMEOUT && error != ESP_ERR_INVALID_RESPONSE && error != ESP_FAIL)
+            break;
+        if (attempt + 1 < attempts)
+            vTaskDelay(pdMS_TO_TICKS(10 << attempt));
+    }
+    return error;
+}
+
 class Charge : public I2cDevice {
 public:
     Charge(i2c_master_bus_handle_t i2c_bus, uint8_t addr) : I2cDevice(i2c_bus, addr)
@@ -241,8 +258,10 @@ public:
     }
     void Printcharge()
     {
-        ReadRegs(0x08, read_buffer_, 2);
-        ReadRegs(0x0c, read_buffer_ + 2, 2);
+        if (ReadPeripheralRegs(i2c_device_, 0x08, read_buffer_, 2, 3) != ESP_OK ||
+            ReadPeripheralRegs(i2c_device_, 0x0c, read_buffer_ + 2, 2, 3) != ESP_OK) {
+            return;
+        }
         ESP_ERROR_CHECK(temperature_sensor_get_celsius(temp_sensor, &tsens_value));
 
         int16_t voltage = static_cast<uint16_t>(read_buffer_[1] << 8 | read_buffer_[0]);
@@ -304,12 +323,15 @@ public:
         }
     }
 
-    void UpdateTouchPoint()
+    bool UpdateTouchPoint()
     {
-        ReadRegs(0x02, read_buffer_, 6);
+        if (ReadPeripheralRegs(i2c_device_, 0x02, read_buffer_, 6, 1) != ESP_OK) {
+            return false;
+        }
         tp_.num = read_buffer_[0] & 0x0F;
         tp_.x = ((read_buffer_[1] & 0x0F) << 8) | read_buffer_[2];
         tp_.y = ((read_buffer_[3] & 0x0F) << 8) | read_buffer_[4];
+        return true;
     }
 
     const TouchPoint_t &GetTouchPoint()
@@ -540,7 +562,9 @@ private:
                 auto &board = (EchoEar &)Board::GetInstance();
 
                 ESP_LOGI(TAG, "Touch event, TP_PIN_NUM_INT: %d", gpio_get_level(TP_PIN_NUM_INT));
-                touchpad->UpdateTouchPoint();
+                if (!touchpad->UpdateTouchPoint()) {
+                    continue;
+                }
                 auto touch_event = touchpad->CheckTouchEvent();
 
                 if (touch_event == Cst816s::TOUCH_RELEASE) {
