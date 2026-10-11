@@ -714,9 +714,20 @@ choice WK_BOARD_TYPE
     config BOARD_HAVE_MOTOR_CONTROL
         bool "带电机驱动"
     config BOARD_NO_MOTOR_CONTROL
-        bool "不带电机驱动"    
+        bool "不带电机驱动"
 endchoice
 
+choice DISPLAY_CHD_ESP32S3_BOX
+    depends on BOARD_TYPE_CHD_ESP32S3_BOX
+    prompt "CHD ESP32S3 BOX LCD Type"
+    default CHD_ESP32S3_BOX_LCD_28
+    help
+        LCD Display Type
+    config CHD_ESP32S3_BOX_LCD_28
+        bool "LCD 28 ST7789 240*320"
+    config CHD_ESP32S3_BOX_LCD_35
+        bool "LCD 35 ST7796 320*480"
+endchoice
 
 choice DISPLAY_ESP32S3_KORVO2_V3
     depends on BOARD_TYPE_ESP32_S3_KORVO_2_V3
