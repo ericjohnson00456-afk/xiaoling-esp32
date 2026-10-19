@@ -788,6 +788,16 @@ config JC4827W543_EXTERNAL_AMP
         what a stock unit uses. Enable this only if you drive an external I2S
         amplifier from the expansion headers instead.
 
+config RESPEAKER_I2S_EXTERNAL_CLOCK_48K
+    bool "ReSpeaker: XMOS supplies 48 kHz I2S clocks"
+    depends on BOARD_TYPE_SEEED_XIAO_ESP32S3_RESPEAKER_XVF3800
+    default n
+    help
+        Configure the ESP32-S3 as an I2S slave at 48 kHz when the XMOS supplies
+        BCLK and WS. Xiaozhi resamples the captured audio to 16 kHz.
+        Leave disabled for XMOS I2S slave firmware requiring a 16 kHz host master.
+        Select according to the XMOS firmware, not just the microphone shape.
+
 choice WK_ESP32S3_DEV_DISPLAY_TYPE
     depends on BOARD_TYPE_WK_ESP32S3_DEV
     prompt "WK ESP32S3 DEV Display Type"
