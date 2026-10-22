@@ -29,7 +29,6 @@ dependencies:
     - if: target in [esp32, esp32s2, esp32s3, esp32p4]
   espressif/esp_lcd_spd2010: ^2.0.0~1
   espressif/esp_io_expander_tca9554: ~2.0.3
-  waveshare/custom_io_expander_ch32v003: ^1.0.0
   espressif/esp_lcd_panel_io_additions: ^1.0.1~1
   78/esp_lcd_nv3023: ==1.0.1
   78/esp-wifi-connect: ~3.3.3
@@ -77,6 +76,10 @@ dependencies:
   espressif/esp_lcd_touch_gt1151: ^1
   waveshare/esp_lcd_touch_cst9217: ^1.0.3
   espressif/esp_lcd_touch_cst816s: ^1.1.2
+  waveshare/esp_lcd_touch_cst3530:
+    version: ^1.0.0
+    rules:
+    - if: target in [esp32c5]
   # UI 使用 LVGL 9.3 的图像解码私有接口，避免重新解析时升级到不兼容版本。
   lvgl/lvgl: ==9.3.0
   esp_lvgl_port: ~2.9.0
