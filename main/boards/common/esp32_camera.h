@@ -4,6 +4,7 @@
 #ifndef CONFIG_IDF_TARGET_ESP32
 #include <lvgl.h>
 #include <memory>
+#include <optional>
 #include <vector>
 
 #include <freertos/FreeRTOS.h>
@@ -14,7 +15,16 @@
 #include "esp_video_init.h"
 
 class Esp32Camera : public Camera {
+public:
+    struct Orientation {
+        bool hmirror;
+        bool vflip;
+    };
+    using SensorOrientationCallback = std::optional<Orientation> (*)(uint16_t sensor_pid);
+
 private:
+    void ConfigureOrientation(SensorOrientationCallback callback);
+
     struct FrameBuffer {
         uint8_t *data = nullptr;
         size_t len = 0;
@@ -36,7 +46,8 @@ private:
 
 public:
     Esp32Camera(const esp_video_init_config_t& config,
-                const esp_cam_sensor_format_t* custom_sensor_format = nullptr);
+                const esp_cam_sensor_format_t* custom_sensor_format = nullptr,
+                SensorOrientationCallback orientation_callback = nullptr);
     ~Esp32Camera() override;
 
     virtual bool IsAvailable() const override;

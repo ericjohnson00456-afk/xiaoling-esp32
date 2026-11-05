@@ -124,6 +124,21 @@ private:
         ESP_LOGI(kTag, "GT1151 touch ready");
     }
 
+    static std::optional<Esp32Camera::Orientation> GetCameraOrientation(uint16_t sensor_pid) {
+        switch (sensor_pid) {
+            case 0x3660:
+                ESP_LOGI(kTag, "OV3660: enabling horizontal and vertical flip");
+                return Esp32Camera::Orientation{true, true};
+            case 0xda4a:
+                ESP_LOGI(kTag, "SC101IOT: disabling horizontal and vertical flip");
+                return Esp32Camera::Orientation{false, false};
+            default:
+                ESP_LOGW(kTag, "Unknown camera PID=0x%04x; keeping sensor-native orientation",
+                         sensor_pid);
+                return std::nullopt;
+        }
+    }
+
     void InitializeCamera() {
         static esp_cam_ctlr_dvp_pin_config_t dvp_pin_config = {
             .data_width = CAM_CTLR_DATA_WIDTH_8,
@@ -163,7 +178,7 @@ private:
             .dvp = &dvp_config,
         };
 
-        camera_ = new Esp32Camera(video_config);
+        camera_ = new Esp32Camera(video_config, nullptr, GetCameraOrientation);
     }
 
 public:
