@@ -80,7 +80,7 @@ dependencies:
   waveshare/esp_lcd_touch_cst3530:
     version: ^1.0.0
     rules:
-    - if: target in [esp32c5]
+    - if: target in [esp32c5, esp32p4]
   # UI 使用 LVGL 9.3 的图像解码私有接口，避免重新解析时升级到不兼容版本。
   lvgl/lvgl: ==9.3.0
   esp_lvgl_port: ~2.9.0
