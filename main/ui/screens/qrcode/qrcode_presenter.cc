@@ -75,7 +75,6 @@ int QrCodePresenter::Show(const UiNavScreen* screen, void* data) {
     if (presenter == nullptr || presenter->view_ == nullptr) {
         return -1;
     }
-    presenter->view_->Show();
     // 配网和设备绑定二维码必须持续显示，直到对应流程明确完成并关闭页面。
     // 其他二维码页面仍保留正常的自动关闭行为。
     const auto state = DeviceStatus::GetState();
@@ -85,7 +84,9 @@ int QrCodePresenter::Show(const UiNavScreen* screen, void* data) {
     } else {
         presenter->StartTimeoutTimer();
     }
+    // Populate the image and message before exposing the page.
     presenter->Refresh();
+    presenter->view_->Show();
     return 0;
 }
 
