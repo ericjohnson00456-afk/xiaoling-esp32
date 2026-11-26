@@ -31,6 +31,7 @@
 #endif
 
 #include "ssid_manager.h"
+#include "wifi_manager.h"
 #include "system/settings.h"
 #include "ui/i18n/lang_config.h"
 #include "ui/ui.h"
@@ -306,8 +307,14 @@ static void wifi_event_handler(void* arg, esp_event_base_t event_base,
 
 static void initialise_wifi(void)
 {
-    ESP_ERROR_CHECK(esp_netif_init());
+    // WifiManager owns the shared Wi-Fi driver across STA and BluFi modes.
+    auto& wifi_manager = WifiManager::GetInstance();
+    if (!wifi_manager.IsInitialized()) {
+        ESP_ERROR_CHECK(wifi_manager.Initialize() ? ESP_OK : ESP_FAIL);
+    }
+    wifi_manager.StopStation();
     wifi_event_group = xEventGroupCreate();
+    ESP_ERROR_CHECK(wifi_event_group != nullptr ? ESP_OK : ESP_ERR_NO_MEM);
     esp_netif_t *sta_netif = esp_netif_get_handle_from_ifkey("WIFI_STA_DEF");
     if (sta_netif == nullptr) {
         sta_netif = esp_netif_create_default_wifi_sta();
@@ -316,17 +323,9 @@ static void initialise_wifi(void)
     ESP_ERROR_CHECK(esp_event_handler_register(WIFI_EVENT, ESP_EVENT_ANY_ID, &wifi_event_handler, NULL));
     ESP_ERROR_CHECK(esp_event_handler_register(IP_EVENT, IP_EVENT_STA_GOT_IP, &ip_event_handler, NULL));
 
-    wifi_mode_t mode;
-    esp_err_t state = esp_wifi_get_mode(&mode);
-    if (state == ESP_ERR_WIFI_NOT_INIT) {
-        wifi_init_config_t cfg = WIFI_INIT_CONFIG_DEFAULT();
-        ESP_ERROR_CHECK(esp_wifi_init(&cfg));
-    } else {
-        ESP_ERROR_CHECK(state);
-    }
-    ESP_ERROR_CHECK( esp_wifi_set_mode(WIFI_MODE_STA) );
+    ESP_ERROR_CHECK(esp_wifi_set_mode(WIFI_MODE_STA));
     example_record_wifi_conn_info(EXAMPLE_INVALID_RSSI, EXAMPLE_INVALID_REASON);
-    ESP_ERROR_CHECK( esp_wifi_start() );
+    ESP_ERROR_CHECK(esp_wifi_start());
 }
 
 static esp_blufi_callbacks_t example_callbacks = {

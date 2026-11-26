@@ -193,18 +193,29 @@ void WifiBoard::OnWifiConnectTimeout(void* arg) {
     auto* board = static_cast<WifiBoard*>(arg);
     ESP_LOGW(TAG, "WiFi connection timeout, entering config mode");
 
-    WifiManager::GetInstance().StopStation();
 #ifdef CONFIG_PROV_MODE_BLE
-    board->ResetWifiConfiguration();
-#else //!CONFIG_PROV_MODE_BLE
+    board->EnterWifiConfigMode();
+#else
+    WifiManager::GetInstance().StopStation();
     board->StartWifiConfigMode();
 #endif
 }
 
 void WifiBoard::StartWifiConfigMode() {
+#ifdef CONFIG_PROV_MODE_BLE
+    if (in_config_mode_) {
+        return;
+    }
+#endif
     in_config_mode_ = true;
     // Transition to wifi configuring state
     Application::GetInstance().SetDeviceState(kDeviceStateWifiConfiguring);
+
+#ifdef CONFIG_PROV_MODE_BLE
+    Ui::NavigateHome();
+    Ui::SetStatusText(Lang::Strings::WIFI_CONFIG_MODE);
+    Ui::SetEmotion("gear");
+#endif
 
 #if defined(CONFIG_PROV_MODE_BLE) || defined(CONFIG_USE_ESP_BLUFI_WIFI_PROVISIONING)
 #ifdef CONFIG_PROV_MODE_BLE
@@ -253,7 +264,26 @@ void WifiBoard::EnterWifiConfigMode() {
     GetDisplay()->ShowNotification(Lang::Strings::ENTERING_WIFI_CONFIG_MODE);
 
 #ifdef CONFIG_PROV_MODE_BLE
-    ResetWifiConfiguration();
+    // Stop the station and switch ownership on the application task, including
+    // connection-timeout requests that originate from the ESP timer task.
+    Application::GetInstance().Schedule([this]() {
+        if (in_config_mode_) {
+            return;
+        }
+        auto& app = Application::GetInstance();
+        const auto state = app.GetDeviceState();
+        if (state == kDeviceStateUpgrading || state == kDeviceStateFatalError) {
+            return;
+        }
+        esp_timer_stop(connect_timer_);
+        app.ResetXiaolingConn();
+        if (state == kDeviceStateConnecting || state == kDeviceStateListening ||
+            state == kDeviceStateSpeaking) {
+            app.SetDeviceState(kDeviceStateIdle);
+        }
+        WifiManager::GetInstance().StopStation();
+        StartWifiConfigMode();
+    });
 #else //!CONFIG_PROV_MODE_BLE
     auto& app = Application::GetInstance();
     auto state = app.GetDeviceState();
@@ -311,7 +341,11 @@ void WifiBoard::ResetWifiConfiguration() {
 }
 
 bool WifiBoard::IsInWifiConfigMode() const {
+#ifdef CONFIG_PROV_MODE_BLE
+    return in_config_mode_ || WifiManager::GetInstance().IsConfigMode();
+#else
     return WifiManager::GetInstance().IsConfigMode();
+#endif
 }
 
 NetworkInterface* WifiBoard::GetNetwork() {
