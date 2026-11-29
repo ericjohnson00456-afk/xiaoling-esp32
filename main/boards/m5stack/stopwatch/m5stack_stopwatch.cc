@@ -2,6 +2,8 @@
 #include "backlight.h"
 #include "display/lcd_display.h"
 #include "esp_lcd_co5300.h"
+#include "esp_lcd_touch_cst816s.h"
+#include "esp_lvgl_port.h"
 #include "codecs/es8311_audio_codec.h"
 #include "application.h"
 #include "button.h"
@@ -17,7 +19,7 @@
 #define TAG "M5StackStopwatch"
 #define LCD_OPCODE_WRITE_CMD (0x02ULL)
 
-// CO5300 AMOLED: initialize at full brightness, then restore the saved setting.
+// Keep the AMOLED dark during initialization, then restore its brightness.
 static const co5300_lcd_init_cmd_t vendor_specific_init[] = {
     // {cmd, { data }, data_size, delay_ms}
     {0xFE, (uint8_t []){0x00}, 0, 0},
@@ -25,12 +27,11 @@ static const co5300_lcd_init_cmd_t vendor_specific_init[] = {
     {0x3A, (uint8_t []){0x55}, 0, 10}, // RGB565
     {0x35, (uint8_t []){0x00}, 0, 10},
     {0x53, (uint8_t []){0x20}, 1, 10},
-    {0x51, (uint8_t []){0xFF}, 1, 10},
+    {0x51, (uint8_t []){0x00}, 1, 10},
     {0x63, (uint8_t []){0xFF}, 1, 10},
     {0x2A, (uint8_t []){0x00, 0x00, 0x01, 0xD1}, 4, 0}, // Column address: 0-465
     {0x2B, (uint8_t []){0x00, 0x00, 0x01, 0xD1}, 4, 0}, // Row address: 0-465
     {0x11, (uint8_t []){0x00}, 0, 120}, // Exit sleep
-    {0x29, (uint8_t []){0x00}, 0, 20},  // Display on
 };
 
 class RoundLcdDisplay : public SpiLcdDisplay {
@@ -59,11 +60,13 @@ public:
 
     DisplayLayout GetLayout() const override {
         return {
-            .status_bar_width = DISPLAY_WIDTH * 6 / 10,
+            .status_bar_width = DISPLAY_STATUS_BAR_WIDTH,
             .status_bar_top_offset = DISPLAY_STATUS_BAR_TOP_OFF,
-            .chat_bar_width = DISPLAY_WIDTH * 3 / 4,
+            .chat_bar_width = DISPLAY_CHAT_BAR_WIDTH,
             .chat_bar_bottom_offset = DISPLAY_CHAT_BAR_BOTTOM_OFF,
-            .qrcode_size = DISPLAY_WIDTH * 6 / 10,
+            .qrcode_size = DISPLAY_QRCODE_SIZE,
+            .emoji_scale = 1.5f,
+            .image_scale = 2.0f,
         };
     }
 
@@ -94,6 +97,33 @@ private:
     Display* display_;
 };
 
+class StopWatchAudioCodec : public Es8311AudioCodec {
+public:
+    StopWatchAudioCodec(i2c_master_bus_handle_t bus, M5IOE1* ioe)
+        : Es8311AudioCodec(bus, I2C_NUM_0,
+              AUDIO_INPUT_SAMPLE_RATE, AUDIO_OUTPUT_SAMPLE_RATE,
+              AUDIO_I2S_GPIO_MCLK, AUDIO_I2S_GPIO_BCLK, AUDIO_I2S_GPIO_WS,
+              AUDIO_I2S_GPIO_DOUT, AUDIO_I2S_GPIO_DIN,
+              AUDIO_CODEC_GPIO_PA, AUDIO_CODEC_ES8311_ADDR, true),
+          ioe_(ioe) {}
+
+    void EnableOutput(bool enable) override {
+        std::lock_guard<std::mutex> lock(pa_mutex_);
+        // Power the amplifier before enabling its GPIO; mute before power-off.
+        if (enable) {
+            ioe_->digitalWrite(IOE_PIN_PA_EN, HIGH);
+        }
+        Es8311AudioCodec::EnableOutput(enable);
+        if (!enable) {
+            ioe_->digitalWrite(IOE_PIN_PA_EN, LOW);
+        }
+    }
+
+private:
+    M5IOE1* ioe_;
+    std::mutex pa_mutex_;
+};
+
 class M5StackStopwatchBoard : public WifiBoard {
 private:
     i2c_master_bus_handle_t i2c_bus_;
@@ -117,15 +147,22 @@ private:
         };
         ESP_ERROR_CHECK(i2c_new_master_bus(&i2c_bus_cfg, &i2c_bus_));
 
-        if (ioe_.begin(i2c_bus_, M5IOE1_I2C_ADDR, M5IOE1_I2C_FREQ_100K, M5IOE1_INT_MODE_POLLING) != M5IOE1_OK) {
+        if (ioe_.begin(i2c_bus_, M5IOE1_I2C_ADDR, M5IOE1_I2C_FREQ_400K, M5IOE1_INT_MODE_DISABLED) != M5IOE1_OK) {
             ESP_LOGE(TAG, "M5IOE1 begin failed");
-            return;
+            ESP_ERROR_CHECK(ESP_FAIL);
         }
 
-        if (pmic_.begin(i2c_bus_, M5PM1_DEFAULT_ADDR, M5PM1_I2C_FREQ_100K) != M5PM1_OK) {
+        if (pmic_.begin(i2c_bus_, M5PM1_DEFAULT_ADDR, M5PM1_I2C_FREQ_400K) != M5PM1_OK) {
             ESP_LOGE(TAG, "M5PM1 begin failed");
-            return;
+            ESP_ERROR_CHECK(ESP_FAIL);
         }
+
+        pmic_.setI2cSleepTime(0);
+        ioe_.setI2cSleepTime(0);
+        ioe_.pinMode(M5IOE1_PIN_1, OUTPUT);
+        ioe_.digitalWrite(M5IOE1_PIN_1, LOW);
+        ioe_.pinMode(IOE_PIN_TOUCH_RST, OUTPUT);
+        ioe_.digitalWrite(IOE_PIN_TOUCH_RST, HIGH);
 
         pmic_.setChargeEnable(true);
         pmic_.setBoostEnable(true);
@@ -147,7 +184,7 @@ private:
 
         ioe_.pinMode(IOE_PIN_PA_EN, OUTPUT);
         ioe_.setDriveMode(IOE_PIN_PA_EN, M5IOE1_DRIVE_PUSHPULL);
-        ioe_.digitalWrite(IOE_PIN_PA_EN, HIGH);
+        ioe_.digitalWrite(IOE_PIN_PA_EN, LOW);
 
         ioe_.pinMode(IOE_PIN_MOTOR, OUTPUT);
         ioe_.setDriveMode(IOE_PIN_MOTOR, M5IOE1_DRIVE_PUSHPULL);
@@ -163,6 +200,10 @@ private:
         buscfg.data1_io_num = DISPLAY_QSPI_D1;
         buscfg.data2_io_num = DISPLAY_QSPI_D2;
         buscfg.data3_io_num = DISPLAY_QSPI_D3;
+        buscfg.data4_io_num = GPIO_NUM_NC;
+        buscfg.data5_io_num = GPIO_NUM_NC;
+        buscfg.data6_io_num = GPIO_NUM_NC;
+        buscfg.data7_io_num = GPIO_NUM_NC;
         buscfg.max_transfer_sz = DISPLAY_WIDTH * DISPLAY_HEIGHT * sizeof(uint16_t);
         buscfg.flags = SPICOMMON_BUSFLAG_QUAD;
         ESP_ERROR_CHECK(spi_bus_initialize(DISPLAY_QSPI_HOST, &buscfg, SPI_DMA_CH_AUTO));
@@ -206,7 +247,6 @@ private:
         esp_lcd_panel_init(panel);
         esp_lcd_panel_invert_color(panel, false);
         esp_lcd_panel_mirror(panel, DISPLAY_MIRROR_X, DISPLAY_MIRROR_Y);
-        esp_lcd_panel_disp_on_off(panel, true);
 
         display_ = new RoundLcdDisplay(panel_io, panel, DISPLAY_WIDTH, DISPLAY_HEIGHT,
                                        DISPLAY_OFFSET_X, DISPLAY_OFFSET_Y, DISPLAY_MIRROR_X,
@@ -215,26 +255,76 @@ private:
         backlight_->RestoreBrightness();
     }
 
+    void ResetTouch() {
+        ioe_.digitalWrite(IOE_PIN_TOUCH_RST, LOW);
+        vTaskDelay(pdMS_TO_TICKS(10));
+        ioe_.digitalWrite(IOE_PIN_TOUCH_RST, HIGH);
+        vTaskDelay(pdMS_TO_TICKS(50));
+    }
+
+    void InitializeTouch() {
+        ResetTouch();
+        esp_lcd_panel_io_handle_t touch_io = nullptr;
+        esp_lcd_touch_handle_t touch = nullptr;
+        esp_lcd_panel_io_i2c_config_t io_config = {};
+        io_config.dev_addr = TOUCH_I2C_ADDR;
+        io_config.scl_speed_hz = 400 * 1000;
+        io_config.control_phase_bytes = 1;
+        io_config.lcd_cmd_bits = 8;
+        io_config.lcd_param_bits = 0;
+        io_config.flags.disable_control_phase = 1;
+        ESP_ERROR_CHECK(esp_lcd_new_panel_io_i2c(i2c_bus_, &io_config, &touch_io));
+
+        esp_lcd_touch_config_t touch_config = {
+            .x_max = DISPLAY_WIDTH - 1,
+            .y_max = DISPLAY_HEIGHT - 1,
+            .rst_gpio_num = GPIO_NUM_NC,
+            .int_gpio_num = TOUCH_INT_PIN,
+            .levels = {
+                .reset = 0,
+                .interrupt = 0,
+            },
+            .flags = {
+                .swap_xy = 0,
+                .mirror_x = 0,
+                .mirror_y = 0,
+            },
+        };
+        ESP_ERROR_CHECK(esp_lcd_touch_new_i2c_cst816s(touch_io, &touch_config, &touch));
+        const lvgl_port_touch_cfg_t touch_cfg = {
+            .disp = lv_display_get_default(),
+            .handle = touch,
+        };
+        if (lvgl_port_add_touch(&touch_cfg) == nullptr) {
+            ESP_LOGE(TAG, "Failed to add touch input device");
+        }
+    }
+
     void InitializeButtons() {
-        // Button1: wake / toggle conversation
-        button1_.OnClick([this]() {
-            auto& app = Application::GetInstance();
-            if (app.GetDeviceState() == kDeviceStateStarting && !WifiManager::GetInstance().IsConnected()) {
-                EnterWifiConfigMode();
-                return;
-            }
-            app.ToggleChatState();
+        button1_.OnClick([]() {
+            Application::GetInstance().HandleButtonClick(1);
+        });
+        button1_.OnDoubleClick([]() {
+            Application::GetInstance().HandleButtonClick(2);
+        });
+        button1_.OnMultipleClick([]() {
+            Application::GetInstance().HandleButtonClick(3);
+        }, 3);
+        button1_.OnMultipleClick([]() {
+            Application::GetInstance().HandleButtonClick(4);
+        }, 4);
+        button1_.OnMultipleClick([]() {
+            Application::GetInstance().HandleButtonClick(5);
+        }, 5);
+        button1_.OnMultipleClickAtLeast([](uint8_t click_count) {
+            Application::GetInstance().HandleButtonClick(click_count);
+        }, 8);
+        button1_.OnLongPress([]() {
+            Application::GetInstance().HandleButtonLongPress();
         });
 
-        // Button2: volume 0 -> 10 -> ... -> 100 -> 0
-        button2_.OnClick([this]() {
-            auto* codec = GetAudioCodec();
-            int volume = codec->output_volume() + 10;
-            if (volume > 100) {
-                volume = 0;
-            }
-            codec->SetOutputVolume(volume);
-            GetDisplay()->ShowNotification(std::string(Lang::Strings::VOLUME) + ":" + std::to_string(volume) + "%");
+        button2_.OnClick([]() {
+            Application::GetInstance().ToggleChatState();
         });
     }
 
@@ -248,23 +338,12 @@ public:
         InitializeI2c();
         InitializeSpi();
         InitializeDisplay();
+        InitializeTouch();
         InitializeButtons();
     }
 
     AudioCodec* GetAudioCodec() override {
-        static Es8311AudioCodec audio_codec(
-            i2c_bus_,
-            I2C_NUM_0,
-            AUDIO_INPUT_SAMPLE_RATE,
-            AUDIO_OUTPUT_SAMPLE_RATE,
-            AUDIO_I2S_GPIO_MCLK,
-            AUDIO_I2S_GPIO_BCLK,
-            AUDIO_I2S_GPIO_WS,
-            AUDIO_I2S_GPIO_DOUT,
-            AUDIO_I2S_GPIO_DIN,
-            AUDIO_CODEC_GPIO_PA,
-            AUDIO_CODEC_ES8311_ADDR,
-            false);
+        static StopWatchAudioCodec audio_codec(i2c_bus_, &ioe_);
         return &audio_codec;
     }
 

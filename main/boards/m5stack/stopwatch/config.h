@@ -4,8 +4,8 @@
 #include <driver/gpio.h>
 
 #define AUDIO_INPUT_REFERENCE       false
-#define AUDIO_INPUT_SAMPLE_RATE     24000
-#define AUDIO_OUTPUT_SAMPLE_RATE    24000
+#define AUDIO_INPUT_SAMPLE_RATE     16000
+#define AUDIO_OUTPUT_SAMPLE_RATE    16000
 #define AUDIO_CODEC_ES8311_ADDR     ES8311_CODEC_DEFAULT_ADDR
 
 // SYS_I2C / I2C1
@@ -17,7 +17,7 @@
 #define AUDIO_I2S_GPIO_BCLK         GPIO_NUM_17
 #define AUDIO_I2S_GPIO_DIN          GPIO_NUM_16
 #define AUDIO_I2S_GPIO_DOUT         GPIO_NUM_21
-#define AUDIO_CODEC_GPIO_PA         GPIO_NUM_NC
+#define AUDIO_CODEC_GPIO_PA         GPIO_NUM_14
 
 // QSPI display (CO5300)
 #define DISPLAY_QSPI_HOST           SPI2_HOST
@@ -39,15 +39,22 @@
 
 // Round screen UI layout (466x466)
 #define DISPLAY_ROUND_EDGE_INSET        56 // top/bottom arc safe zone
-#define DISPLAY_STATUS_BAR_TOP_OFF      56 // status text: upper half, below WiFi/battery icons
-#define DISPLAY_CHAT_BAR_BOTTOM_OFF     66 // subtitle: lifted from bottom arc
+#define DISPLAY_STATUS_BAR_TOP_OFF      46 // top inset for the shared status/icon row
+#define DISPLAY_CHAT_BAR_BOTTOM_OFF     46 // subtitle: lifted from bottom arc
+
+#define DISPLAY_STATUS_BAR_WIDTH        279
+#define DISPLAY_CHAT_BAR_WIDTH          279
+#define DISPLAY_QRCODE_SIZE             279
 
 // Touch (CST820B @ 0x15)
+#define TOUCH_I2C_ADDR              0x15
 #define TOUCH_INT_PIN               GPIO_NUM_13
 
 // Buttons
 #define BUTTON1_GPIO                GPIO_NUM_2
 #define BUTTON2_GPIO                GPIO_NUM_1
+#define BUTTON_A_GPIO               BUTTON1_GPIO
+#define BUTTON_B_GPIO               BUTTON2_GPIO
 
 // M5IOE1 @ 0x4F
 #define M5IOE1_I2C_ADDR             0x4F

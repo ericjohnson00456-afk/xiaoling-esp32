@@ -64,16 +64,16 @@
 -----------
 ## 快速构建
 
-推荐使用 release 脚本生成完整固件包：
+使用构建脚本生成完整固件包：
 
 ```bash
-python scripts/release.py m5stack-stopwatch --name m5stack-stopwatch
+python scripts/build.py m5stack/stopwatch
 ```
 
 生成的固件压缩包位于：
 
 ```text
-releases/v2.2.6_m5stack-stopwatch.zip
+releases/v<版本号>_m5stack-stopwatch.zip
 ```
 
 -----------
@@ -94,7 +94,7 @@ idf.py menuconfig
 选择板卡：
 
 ```text
-Xiaozhi Assistant -> Board Type -> M5Stack StopWatch
+Xiaoling Device -> Board Type -> M5Stack StopWatch
 ```
 
 配置 Flash 大小：
@@ -120,7 +120,7 @@ Component config -> ESP PSRAM -> SPI RAM config -> Set RAM clock speed -> 80MHz 
 配置唤醒词实现方式：
 
 ```text
-Xiaozhi Assistant -> Wake Word Implementation Type -> Wakenet model with AFE
+Xiaoling Device -> Wake Word Implementation Type -> MicroWakeWord Detection
 ```
 
 编译：
@@ -129,25 +129,8 @@ Xiaozhi Assistant -> Wake Word Implementation Type -> Wakenet model with AFE
 idf.py build
 ```
 
-## 合并固件
-
-手动构建后，可使用以下命令合并烧录固件：
+## 烧录
 
 ```bash
-esptool.py --chip esp32s3 merge_bin \
-    --flash_mode dio \
-    --flash_freq 80m \
-    --flash_size 16MB \
-    0x0 build/bootloader/bootloader.bin \
-    0x8000 build/partition_table/partition-table.bin \
-    0xd000 build/ota_data_initial.bin \
-    0x20000 build/xiaozhi.bin \
-    0x800000 build/generated_assets.bin \
-    -o M5Stack-StopWatch-XiaoZhi-v2.2.6_0x00.bin
-```
-
-烧录合并后的固件：
-
-```bash
-esptool.py -b 1500000 write_flash -z 0 M5Stack-StopWatch-XiaoZhi-v2.2.6_0x00.bin
+idf.py -p <串口> flash
 ```
