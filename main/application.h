@@ -306,6 +306,8 @@ private:
     void PlayConfirmedWakeup();
     bool wakeup_awaiting_started_ = false;
     void CancelWakeup();
+    // 在主任务中取消当前语音交互，丢弃排队的旧会话事件。
+    void CancelVoiceInteraction();
     void PublishWifiIcon();
 
     /*  ========== 按键业务 ======== */

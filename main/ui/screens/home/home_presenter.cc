@@ -98,6 +98,8 @@ int HomePresenter::Show(const UiNavScreen* screen, void* data) {
     }
 #endif
     presenter->voice_subtitles_.SetVisible(true);
+    // Restore standby content synchronously before the first visible frame.
+    presenter->ShowNextBanner();
     presenter->StartBannerTimer();
     return 0;
 }
@@ -440,24 +442,26 @@ void HomePresenter::BannerTimerCallback(void* arg) {
 
 void HomePresenter::OnBannerTick() {
     UiManager::GetInstance().Dispatch([]() {
-        auto& home = HomePresenter::GetInstance();
-        // 歌曲名称占用待命内容区域时暂停 Banner。这里在 UI 队列中再次
-        // 判断，避免定时器投递后、命令执行前恰好发生曲目切换。
-        if (!home.visible_ || home.view_ == nullptr || !home.standby_ ||
-            (!home.music_paused_ && !home.music_track_.name.empty()) ||
-            DeviceStatus::GetState() != kDeviceStateIdle) {
+        HomePresenter::GetInstance().ShowNextBanner();
+    });
+}
+
+void HomePresenter::ShowNextBanner() {
+    // 歌曲名称占用待命内容区域时暂停 Banner。由 UI 任务在实际显示时判断，
+    // 避免定时器投递后、命令执行前恰好发生曲目切换。
+    if (!visible_ || view_ == nullptr || !standby_ ||
+        (!music_paused_ && !music_track_.name.empty()) ||
+        DeviceStatus::GetState() != kDeviceStateIdle) {
+        return;
+    }
+    std::string text;
+    {
+        std::lock_guard<std::mutex> lock(banner_mutex_);
+        if (banner_texts_.empty()) {
             return;
         }
-        std::string text;
-        {
-            std::lock_guard<std::mutex> lock(home.banner_mutex_);
-            if (home.banner_texts_.empty()) {
-                return;
-            }
-            text = home.banner_texts_[home.banner_index_];
-            home.banner_index_ =
-                (home.banner_index_ + 1) % home.banner_texts_.size();
-        }
-        home.SetText(std::move(text));
-    });
+        text = banner_texts_[banner_index_];
+        banner_index_ = (banner_index_ + 1) % banner_texts_.size();
+    }
+    SetText(std::move(text));
 }

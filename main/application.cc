@@ -1016,13 +1016,8 @@ void Application::HandleToggleChatEvent() {
     if (state == kDeviceStateCheckingUpdate ||
         state == kDeviceStateActivating) {
         return;
-    } else if (state == kDeviceStateWifiConfiguring) {
-        audio_service_.EnableAudioTesting(true);
-        SetDeviceState(kDeviceStateAudioTesting);
-        return;
-    } else if (state == kDeviceStateAudioTesting) {
-        audio_service_.EnableAudioTesting(false);
-        SetDeviceState(kDeviceStateWifiConfiguring);
+    } else if (state == kDeviceStateWifiConfiguring || state == kDeviceStateAudioTesting) {
+        // 音频回环测试仅通过显式的测试入口启停，普通交互键不切换。
         return;
     }
 
@@ -1418,6 +1413,49 @@ void Application::CancelWakeup() {
     }
     SetDeviceState(kDeviceStateIdle);
     intent_manager_.Pop(PlaybackIntentId::kVoiceSession);
+}
+
+void Application::CancelVoiceInteraction() {
+    const auto state = GetDeviceState();
+    if (state != kDeviceStateIdle && state != kDeviceStateConnecting &&
+        state != kDeviceStateListening && state != kDeviceStateSpeaking) {
+        return;
+    }
+
+    // Close audio upload before any network operation or configuration tone.
+    audio_service_.EnableAudioUpload(false);
+    Xiaoling::voice_session_epoch.Advance();
+    tts_url_generation_.fetch_add(1);
+    wakeup_awaiting_started_ = false;
+    wakeup_recording_gate_.Cancel();
+    audio_service_.SetMicrophoneSuppressed(false);
+    iat_utterance_active_ = false;
+    awaiting_voice_reply_ = false;
+    exit_requested_.store(false);
+    interrupted_tts_generation_ = 0;
+    push_tts_session_id_ = 0;
+    push_tts_owns_voice_intent_ = false;
+    active_tts_session_id_ = 0;
+    pending_tts_session_id_ = 0;
+    tts_waiting_for_playback_.store(false);
+    tts_output_started_.store(false);
+    session_controller_.EndSession();
+#ifdef CONFIG_LSPLATFORM
+    uplink_watchdog_.Stop();
+    downlink_watchdog_.Stop();
+#endif
+    audio_player_.CancelWakeup();
+    audio_player_.StopNonMusic(PlaybackEndReason::kCancelled);
+    prompt_tone_session_id_.store(0);
+    if (xiaoling_conn_ && !xiaoling_conn_->CancelSession()) {
+        ESP_LOGW(TAG, "取消配置页前的云端语音会话失败");
+    }
+    SetDeviceState(kDeviceStateIdle);
+    intent_manager_.Pop(PlaybackIntentId::kPromptTone);
+    intent_manager_.Pop(PlaybackIntentId::kVoiceSession);
+    Ui::SetStatus(Ui::Status::Standby);
+    Ui::SetEmotion("待机");
+    ESP_LOGI(TAG, "已取消语音交互并关闭音频上报");
 }
 
 void Application::SetListeningMode(ListeningMode mode) {

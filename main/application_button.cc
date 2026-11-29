@@ -153,6 +153,10 @@ void Application::ProcessButtonClick(uint8_t click_count) {
 
     switch (click_count) {
         case 1:
+            // 配网是持续流程；普通单击不能关闭二维码或启动音频测试。
+            if (state == kDeviceStateWifiConfiguring || state == kDeviceStateAudioTesting) {
+                return;
+            }
             // 单击：非主页时先返回主页；启动期允许进入配网；
             // 其余情况用于开始或结束语音交互。
             if (!Ui::IsHome()) {
@@ -172,9 +176,13 @@ void Application::ProcessButtonClick(uint8_t click_count) {
             break;
         case 3: {
             // 三击：打开角色配置二维码；尚无角色配置时展示通用配网入口。
-            const bool has_role_config_qrcode = Ui::HasRoleConfigQrCode();
-            Ui::ShowRoleConfigQrCode();
-            PlayTone(has_role_config_qrcode ? kDeviceConfigToneId : kProvisioningToneId);
+            CancelVoiceInteraction();
+            // 下一轮先处理待机状态事件，避免其 DismissOverlays 关闭新二维码。
+            Schedule([this]() {
+                const bool has_role_config_qrcode = Ui::HasRoleConfigQrCode();
+                Ui::ShowRoleConfigQrCode();
+                PlayTone(has_role_config_qrcode ? kDeviceConfigToneId : kProvisioningToneId);
+            });
             break;
         }
         case 4:

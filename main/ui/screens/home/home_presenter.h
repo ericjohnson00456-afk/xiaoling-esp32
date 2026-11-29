@@ -68,6 +68,7 @@ private:
     void StartBannerTimer();
     void StopBannerTimer();
     void OnBannerTick();
+    void ShowNextBanner();
     void RenderMusicTrack();
     static void BannerTimerCallback(void* arg);
 
