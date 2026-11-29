@@ -572,9 +572,6 @@ void HomeView::RenderEmotion(const std::string& emotion, bool one_shot, uint32_t
         }
         return;
     }
-    if (animation_player_ != nullptr) {
-        animation_player_->Stop();
-    }
     const auto emoji_scale = display_->GetLayout().emoji_scale;
     lv_image_set_scale(emoji_image_, static_cast<uint32_t>(256 * emoji_scale));
     // Avoid bilinear sampling on every enlarged animation frame.
@@ -625,6 +622,10 @@ void HomeView::RenderEmotion(const std::string& emotion, bool one_shot, uint32_t
         return;
     }
 
+    // Static icons replace the animated image immediately.
+    if (animation_player_ != nullptr) {
+        animation_player_->Stop();
+    }
     if (image != nullptr) {
         lv_image_set_src(emoji_image_, image->image_dsc());
         if (emoji_label_ != nullptr) {

@@ -18,38 +18,58 @@ PngAnimationPlayer::~PngAnimationPlayer() {
 }
 
 void PngAnimationPlayer::Play(const EmojiAnimation* animation) {
-    Stop();
-    if (animation == nullptr) {
-        return;
-    }
-    animation_ = std::make_unique<EmojiAnimation>(*animation);
-    minimum_duration_mode_ = false;
-
-    if (!animation_->intro.empty()) {
-        StartPhase(PhaseType::kIntro);
-    } else if (!animation_->loop.empty()) {
-        StartPhase(PhaseType::kLoop);
-    } else if (!animation_->outro.empty()) {
-        StartPhase(PhaseType::kOutro);
-    }
+    Request(animation, false, 0, {});
 }
 
 void PngAnimationPlayer::PlayOnce(const EmojiAnimation* animation, uint32_t min_duration_ms,
                                   std::function<void()> on_complete) {
-    Stop();
+    Request(animation, true, min_duration_ms, std::move(on_complete));
+}
+
+void PngAnimationPlayer::Request(const EmojiAnimation* animation, bool once,
+                                  uint32_t min_duration_ms, std::function<void()> on_complete) {
     if (animation == nullptr) {
-        if (on_complete) {
-            on_complete();
-        }
+        Stop();
+        if (on_complete) on_complete();
         return;
     }
 
-    animation_ = std::make_unique<EmojiAnimation>(*animation);
-    minimum_duration_mode_ = true;
-    waiting_for_minimum_ = false;
-    min_duration_ms_ = min_duration_ms;
-    elapsed_ms_ = 0;
-    completion_callback_ = std::move(on_complete);
+    // Aliases resolve to the same frames. Compare snapshots as well as names so
+    // a resource reload with new pixels still replaces the running animation.
+    const auto same_animation = [animation](const EmojiAnimation& other) {
+        return other.name == animation->name &&
+               other.intro.frames == animation->intro.frames &&
+               other.loop.frames == animation->loop.frames &&
+               other.outro.frames == animation->outro.frames;
+    };
+    if (!once && animation_ != nullptr && !minimum_duration_mode_ &&
+        phase_ != PhaseType::kOutro && same_animation(*animation_)) {
+        pending_.reset();
+        return;
+    }
+    if (!once && pending_ != nullptr && !pending_->once &&
+        same_animation(pending_->animation)) {
+        return;
+    }
+
+    pending_ = std::make_unique<PendingPlayback>(PendingPlayback{
+        *animation, once, min_duration_ms, std::move(on_complete)});
+    if (animation_ == nullptr || animation_->outro.empty() || waiting_for_minimum_) {
+        StartPending();
+    }
+    // Otherwise finish the current intro/loop, then play its outro. Requests
+    // arriving during the outro replace the destination without restarting it.
+}
+
+void PngAnimationPlayer::StartPending() {
+    auto next = std::move(pending_);
+    Stop();
+    if (next == nullptr) return;
+
+    animation_ = std::make_unique<EmojiAnimation>(std::move(next->animation));
+    minimum_duration_mode_ = next->once;
+    min_duration_ms_ = next->min_duration_ms;
+    completion_callback_ = std::move(next->on_complete);
 
     if (!animation_->intro.empty()) {
         StartPhase(PhaseType::kIntro);
@@ -67,6 +87,7 @@ void PngAnimationPlayer::Stop() {
         lv_timer_pause(timer_);
     }
     animation_ = nullptr;
+    pending_.reset();
     frame_index_ = 0;
     minimum_duration_mode_ = false;
     waiting_for_minimum_ = false;
@@ -117,6 +138,7 @@ void PngAnimationPlayer::StartPhase(PhaseType phase) {
         lv_timer_set_period(timer_, current->delays.empty()
                                       ? current->default_interval_ms
                                       : std::max<uint32_t>(1, current->delays[0]));
+        lv_timer_reset(timer_);
         lv_timer_resume(timer_);
     }
 }
@@ -168,8 +190,7 @@ void PngAnimationPlayer::Advance() {
     }
 
     if (phase_ == PhaseType::kIntro) {
-        // Intro is followed by the loop when one exists.  The old logic
-        // skipped the loop and went directly to the outro.
+        // Enter the loop at least once, including when a switch is pending.
         if (!animation_->loop.empty()) {
             StartPhase(PhaseType::kLoop);
         } else if (!animation_->outro.empty()) {
@@ -181,7 +202,8 @@ void PngAnimationPlayer::Advance() {
     }
 
     if (phase_ == PhaseType::kLoop && current->loop == -1) {
-        if (minimum_duration_mode_ && elapsed_ms_ >= min_duration_ms_) {
+        if (pending_ != nullptr ||
+            (minimum_duration_mode_ && elapsed_ms_ >= min_duration_ms_)) {
             if (!animation_->outro.empty()) {
                 StartPhase(PhaseType::kOutro);
             } else {
@@ -205,7 +227,7 @@ void PngAnimationPlayer::Advance() {
 }
 
 void PngAnimationPlayer::CompleteOrHold() {
-    if (!minimum_duration_mode_ || elapsed_ms_ >= min_duration_ms_) {
+    if (pending_ != nullptr || !minimum_duration_mode_ || elapsed_ms_ >= min_duration_ms_) {
         Finish();
         return;
     }
@@ -218,6 +240,11 @@ void PngAnimationPlayer::CompleteOrHold() {
 }
 
 void PngAnimationPlayer::Finish() {
+    if (pending_ != nullptr) {
+        // A superseded one-shot must not restore the old Home emotion.
+        StartPending();
+        return;
+    }
     if (timer_ != nullptr) {
         lv_timer_pause(timer_);
     }

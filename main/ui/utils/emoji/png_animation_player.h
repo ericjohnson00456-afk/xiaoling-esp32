@@ -28,6 +28,9 @@ private:
     };
 
     static void TimerCallback(lv_timer_t* timer);
+    void Request(const EmojiAnimation* animation, bool once, uint32_t min_duration_ms,
+                 std::function<void()> on_complete);
+    void StartPending();
     void Advance();
     void StartPhase(PhaseType phase);
     const EmojiPhase* CurrentPhase() const;
@@ -42,6 +45,14 @@ private:
     // replaced when cloud assets are refreshed; keeping a raw pointer here
     // would leave the LVGL timer reading freed resource memory.
     std::unique_ptr<EmojiAnimation> animation_ = nullptr;
+    struct PendingPlayback {
+        EmojiAnimation animation;
+        bool once;
+        uint32_t min_duration_ms;
+        std::function<void()> on_complete;
+    };
+    // Keep only the latest request while the current animation exits.
+    std::unique_ptr<PendingPlayback> pending_;
     PhaseType phase_ = PhaseType::kIntro;
     size_t frame_index_ = 0;
     bool minimum_duration_mode_ = false;
