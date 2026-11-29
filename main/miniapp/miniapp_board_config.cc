@@ -54,6 +54,12 @@ void MiniappConfigureButton(Button &button, gpio_num_t gpio) {
 #ifdef KEY1_BUTTON_GPIO
         {KEY1_BUTTON_GPIO, "k1", "K1", true},
 #endif
+#ifdef BUTTON_A_GPIO
+        {BUTTON_A_GPIO, "button_a", "A", true},
+#endif
+#ifdef BUTTON_B_GPIO
+        {BUTTON_B_GPIO, "button_b", "B", false},
+#endif
 #ifdef LEFT_BUTTON_GPIO
         {LEFT_BUTTON_GPIO, "left", "左键", false},
 #endif
