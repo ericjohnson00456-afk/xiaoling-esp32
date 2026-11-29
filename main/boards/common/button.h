@@ -34,6 +34,12 @@ public:
 
 protected:
     void InitializeMiniappInput();
+    void InitializeMiniappHoldTimer();
+    // Custom input drivers feed the same edges as GPIO buttons.
+    void HandlePressDown();
+    void HandlePressUp();
+    void HandleLongPress();
+    void HandleClick();
     bool SuppressForMiniapp() const;
     std::string miniapp_id_;
     bool miniapp_exit_key_ = false;

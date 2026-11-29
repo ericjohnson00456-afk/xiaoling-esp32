@@ -472,4 +472,7 @@ python scripts/build.py myvendor/my-custom-board
 
 普通 GPIO 按键从已有 `config.h` 定义及实际 Button 构造过程注册。BOOT 为 `function`；特殊 PMIC、ADC、自定义输入通过 `Button::SetMiniapp` 或公共小应用输入接口适配。扩展应默认不支持，不能虚报不存在的按键或灯。功能键短按投递点击，持续 3 秒退出；正常系统行为在退出后恢复。
 
+继承 `Button` 的自定义输入驱动通过 `HandlePressDown`、`HandlePressUp`、
+`HandleClick`、`HandleLongPress` 投递事件，复用小应用的输入接管与系统操作屏蔽。
+
 无 PSRAM 或使用 Nano printf 的板型默认不启用 Lua，保留原有固件功能和硬件能力查询。使用 `python scripts/build.py <板型>` 构建并检查生成的实际板型与内存配置，详见 [Lua 小应用](miniapp.md)。

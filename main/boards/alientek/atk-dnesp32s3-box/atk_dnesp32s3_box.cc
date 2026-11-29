@@ -142,15 +142,15 @@ public:
 
 class XL9555_Button : public Button {
 public:
-    XL9555_Button(XL9555_IN* xl9555_in, uint16_t pin) : Button(nullptr), xl9555_in_(xl9555_in), pin_(pin) {
+    XL9555_Button(XL9555_IN* xl9555_in, uint16_t pin, const char* id, const char* label)
+        : Button(nullptr), xl9555_in_(xl9555_in), pin_(pin) {
+        SetMiniapp(id, label);
         last_state_ = xl9555_in_->GetPingState(pin_);
         xTaskCreate(ButtonTask, "XL9555_ButtonTask", 2048, this, tskIDLE_PRIORITY + 1, &button_task_handle_);
 
         long_press_timer_ = xTimerCreate("XL9555_Button_LongPress", pdMS_TO_TICKS(CONFIG_BUTTON_LONG_PRESS_TIME_MS), pdFALSE, this, [](TimerHandle_t xTimer) {
             auto* self = static_cast<XL9555_Button*>(pvTimerGetTimerID(xTimer));
-            if (self->on_long_press_) {
-                self->on_long_press_();
-            }
+            self->HandleLongPress();
         });
     }
 
@@ -171,42 +171,20 @@ public:
                 if (state != self->last_state_) {
                     self->last_state_ = state;
                     if (state == 0) { // Button pressed
-                        if (self->on_press_down_) {
-                            self->on_press_down_();
-                        }
+                        self->HandlePressDown();
 
                         xTimerStart(self->long_press_timer_, 0);
                     } else { // Button released
-                        if (self->on_press_up_) {
-                            self->on_press_up_();
-                        }
+                        self->HandlePressUp();
 
                         if (xTimerIsTimerActive(self->long_press_timer_)) {
                             xTimerStop(self->long_press_timer_, 0);
-                            if (self->on_click_) {
-                                self->on_click_();
-                            }
+                            self->HandleClick();
                         }
                     }
                 }
             }
         }
-    }
-
-    void OnPressDown(std::function<void()> callback) {
-        on_press_down_ = callback;
-    }
-
-    void OnPressUp(std::function<void()> callback) {
-        on_press_up_ = callback;
-    }
-
-    void OnLongPress(std::function<void()> callback) {
-        on_long_press_ = callback;
-    }
-
-    void OnClick(std::function<void()> callback) {
-        on_click_ = callback;
     }
 
 private:
@@ -255,8 +233,8 @@ private:
 
         xl9555_in_->xl9555_cfg();
 
-        key1_button_ = new XL9555_Button(xl9555_in_, 0x0010);  // IO0_4
-        key2_button_ = new XL9555_Button(xl9555_in_, 0x0008);  // IO0_3
+        key1_button_ = new XL9555_Button(xl9555_in_, 0x0010, "k1", "K1");  // IO0_4
+        key2_button_ = new XL9555_Button(xl9555_in_, 0x0008, "k2", "K2");  // IO0_3
 
         gpio_config_t int_config = {
             .pin_bit_mask = 1UL << GPIO_NUM_3,
