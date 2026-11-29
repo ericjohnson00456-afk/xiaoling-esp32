@@ -14,6 +14,18 @@
 class LvglImage;
 enum class DuplexMode;
 
+// Pixel dimensions supplied by a board's display. Zero widths keep the page's
+// default layout; a negative bottom offset keeps the theme's default spacing.
+struct DisplayLayout {
+    int status_bar_width = 0;
+    int status_bar_top_offset = 0;
+    int chat_bar_width = 0;
+    int chat_bar_bottom_offset = -1;
+    int qrcode_size = 0;
+    float emoji_scale = 1.0f;
+    float image_scale = 1.0f;
+};
+
 // Compatibility boundary for legacy board code that still calls semantic
 // Display::SetXXX methods. The implementation lives in ui/compat and turns
 // these calls into page/presenter commands instead of drawing from Display.
@@ -59,6 +71,7 @@ public:
     virtual void SetHomeVisible(bool visible);
     virtual void SetTheme(Theme* theme);
     virtual Theme* GetTheme() { return current_theme_; }
+    virtual DisplayLayout GetLayout() const { return {}; }
     virtual void UpdateStatusBar(bool update_all = false);
     virtual void SetPowerSaveMode(bool on);
 

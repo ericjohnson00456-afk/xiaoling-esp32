@@ -37,17 +37,23 @@ void QrCodeView::CreateUi() {
     lv_obj_set_style_border_width(root_, 0, 0);
     lv_obj_set_style_bg_color(root_, theme->background_color(), 0);
     lv_obj_set_style_bg_opa(root_, LV_OPA_COVER, 0);
+    const auto layout = display_->GetLayout();
     lv_obj_set_flex_flow(root_, LV_FLEX_FLOW_COLUMN);
     lv_obj_set_flex_align(root_, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
     lv_obj_set_scrollbar_mode(root_, LV_SCROLLBAR_MODE_OFF);
 
     image_widget_ = lv_image_create(root_);
-    lv_obj_set_width(image_widget_, LV_HOR_RES);
-    lv_obj_set_flex_grow(image_widget_, 1);
+    if (layout.qrcode_size > 0) {
+        lv_obj_set_size(image_widget_, layout.qrcode_size, layout.qrcode_size);
+    } else {
+        lv_obj_set_width(image_widget_, LV_HOR_RES);
+        lv_obj_set_flex_grow(image_widget_, 1);
+    }
     lv_image_set_align(image_widget_, LV_IMAGE_ALIGN_CONTAIN);
 
     message_label_ = lv_label_create(root_);
-    lv_obj_set_width(message_label_, LV_HOR_RES);
+    lv_obj_set_width(message_label_, layout.chat_bar_width > 0
+        ? layout.chat_bar_width : LV_HOR_RES);
     lv_obj_set_style_pad_hor(message_label_, theme->spacing(8), 0);
     lv_obj_set_style_text_align(message_label_, LV_TEXT_ALIGN_CENTER, 0);
     lv_label_set_long_mode(message_label_, LV_LABEL_LONG_WRAP);

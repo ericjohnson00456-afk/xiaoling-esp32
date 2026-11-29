@@ -137,6 +137,13 @@ void HomeView::CreateUi() {
     auto* text_font = theme->text_font() != nullptr ? theme->text_font()->font() : nullptr;
     auto* icon_font = theme->icon_font() != nullptr ? theme->icon_font()->font() : nullptr;
     auto* large_font = theme->large_icon_font() != nullptr ? theme->large_icon_font()->font() : nullptr;
+    const auto layout = display_->GetLayout();
+    const bool inset_header = layout.status_bar_width > 0;
+    const bool inset_content = layout.chat_bar_width > 0;
+    const int32_t header_width = inset_header ? layout.status_bar_width : LV_HOR_RES;
+    const int32_t content_width = layout.chat_bar_width;
+    const int32_t bottom_offset = layout.chat_bar_bottom_offset >= 0
+        ? layout.chat_bar_bottom_offset : theme->spacing(4);
 
     root_ = lv_obj_create(screen);
     lv_obj_set_size(root_, LV_HOR_RES, LV_VER_RES);
@@ -149,11 +156,17 @@ void HomeView::CreateUi() {
 
 #if CONFIG_USE_WECHAT_MESSAGE_STYLE
     lv_obj_set_flex_flow(root_, LV_FLEX_FLOW_COLUMN);
+    if (inset_header || inset_content) {
+        lv_obj_set_style_pad_top(root_, layout.status_bar_top_offset, 0);
+        lv_obj_set_style_pad_bottom(root_, bottom_offset, 0);
+        lv_obj_set_flex_align(root_, LV_FLEX_ALIGN_START,
+                             LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+    }
 
     auto* top_bar = lv_obj_create(root_);
-    lv_obj_set_size(top_bar, LV_HOR_RES, LV_SIZE_CONTENT);
+    lv_obj_set_size(top_bar, header_width, LV_SIZE_CONTENT);
     SetTransparent(top_bar);
-    lv_obj_set_style_pad_hor(top_bar, theme->spacing(4), 0);
+    lv_obj_set_style_pad_hor(top_bar, inset_header ? 0 : theme->spacing(4), 0);
     lv_obj_set_style_pad_ver(top_bar, theme->spacing(2), 0);
     lv_obj_set_flex_flow(top_bar, LV_FLEX_FLOW_ROW);
     lv_obj_set_flex_align(top_bar, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
@@ -165,22 +178,25 @@ void HomeView::CreateUi() {
     lv_obj_set_style_text_color(network_label_, theme->text_color(), 0);
 
     status_label_ = lv_label_create(root_);
-    lv_obj_set_width(status_label_, LV_HOR_RES * 80 / 100);
+    lv_obj_set_width(status_label_, inset_header ? header_width : LV_HOR_RES * 80 / 100);
     lv_label_set_long_mode(status_label_, LV_LABEL_LONG_SCROLL_CIRCULAR);
     lv_obj_set_style_text_align(status_label_, LV_TEXT_ALIGN_CENTER, 0);
     lv_obj_set_style_text_color(status_label_, theme->text_color(), 0);
+    if (inset_header && text_font != nullptr) {
+        lv_obj_set_style_text_font(status_label_, text_font, 0);
+    }
     lv_label_set_text(status_label_, "");
     lv_obj_set_style_min_height(status_label_, text_font != nullptr ? text_font->line_height : 0, 0);
 
     notification_label_ = lv_label_create(root_);
-    lv_obj_set_width(notification_label_, LV_HOR_RES * 80 / 100);
+    lv_obj_set_width(notification_label_, inset_header ? header_width : LV_HOR_RES * 80 / 100);
     lv_obj_set_style_text_align(notification_label_, LV_TEXT_ALIGN_CENTER, 0);
     lv_obj_set_style_text_color(notification_label_, theme->text_color(), 0);
     lv_label_set_text(notification_label_, "");
     lv_obj_add_flag(notification_label_, LV_OBJ_FLAG_HIDDEN);
 
     content_ = lv_obj_create(root_);
-    lv_obj_set_width(content_, LV_HOR_RES);
+    lv_obj_set_width(content_, inset_content ? content_width : LV_HOR_RES);
     lv_obj_set_flex_grow(content_, 1);
     lv_obj_set_style_pad_all(content_, theme->spacing(4), 0);
     lv_obj_set_style_bg_color(content_, theme->chat_background_color(), 0);
@@ -191,7 +207,7 @@ void HomeView::CreateUi() {
     lv_obj_set_scrollbar_mode(content_, LV_SCROLLBAR_MODE_OFF);
 
     subtitle_label_ = lv_label_create(root_);
-    lv_obj_set_width(subtitle_label_, LV_HOR_RES * 90 / 100);
+    lv_obj_set_width(subtitle_label_, inset_content ? content_width : LV_HOR_RES * 90 / 100);
     // Keep long streamed TTS text inside the lower subtitle area. Three
     // lines fit the 240px panel without covering the bottom of the face.
     lv_label_set_long_mode(subtitle_label_, LV_LABEL_LONG_WRAP);
@@ -221,7 +237,9 @@ void HomeView::CreateUi() {
     lv_obj_align(emoji_label_, LV_ALIGN_CENTER, 0, -12);
 #else
     emoji_box_ = lv_obj_create(root_);
-    lv_obj_set_size(emoji_box_, LV_SIZE_CONTENT, LV_SIZE_CONTENT);
+    lv_obj_set_size(emoji_box_,
+                    layout.emoji_scale > 1 ? LV_HOR_RES : LV_SIZE_CONTENT,
+                    layout.emoji_scale > 1 ? LV_VER_RES : LV_SIZE_CONTENT);
     SetTransparent(emoji_box_);
     lv_obj_align(emoji_box_, LV_ALIGN_CENTER, 0, -12);
 
@@ -236,20 +254,21 @@ void HomeView::CreateUi() {
     lv_obj_add_flag(emoji_image_, LV_OBJ_FLAG_HIDDEN);
 
     const bool stacked_header = IsCompactPortrait(display_);
+    const bool grouped_header = stacked_header || inset_header;
     auto* header = root_;
-    if (stacked_header) {
+    if (grouped_header) {
         header = lv_obj_create(root_);
         SetTransparent(header);
         lv_obj_clear_flag(header, LV_OBJ_FLAG_SCROLLABLE);
-        lv_obj_set_size(header, LV_HOR_RES, LV_SIZE_CONTENT);
-        lv_obj_set_style_pad_hor(header, theme->spacing(4), 0);
+        lv_obj_set_size(header, header_width, LV_SIZE_CONTENT);
+        lv_obj_set_style_pad_hor(header, inset_header ? 0 : theme->spacing(4), 0);
         lv_obj_set_style_pad_row(header, theme->spacing(1), 0);
-        lv_obj_set_flex_flow(header, LV_FLEX_FLOW_COLUMN);
-        lv_obj_align(header, LV_ALIGN_TOP_MID, 0, 0);
+        if (stacked_header) lv_obj_set_flex_flow(header, LV_FLEX_FLOW_COLUMN);
+        lv_obj_align(header, LV_ALIGN_TOP_MID, 0, layout.status_bar_top_offset);
     }
 
     auto* top_bar = lv_obj_create(header);
-    lv_obj_set_size(top_bar, stacked_header ? lv_pct(100) : LV_HOR_RES, LV_SIZE_CONTENT);
+    lv_obj_set_size(top_bar, grouped_header ? lv_pct(100) : LV_HOR_RES, LV_SIZE_CONTENT);
     SetTransparent(top_bar);
     lv_obj_clear_flag(top_bar, LV_OBJ_FLAG_SCROLLABLE);
     lv_obj_set_style_pad_hor(top_bar, stacked_header ? 0 : theme->spacing(4), 0);
@@ -318,7 +337,10 @@ void HomeView::CreateUi() {
     lv_obj_add_flag(battery_image_, LV_OBJ_FLAG_HIDDEN);
 #endif
 
-    auto* status_parent = root_;
+    auto* status_parent = grouped_header ? header : root_;
+    const int32_t inline_status_width = inset_header
+        ? header_width - 2 * (20 + theme->spacing(2) + 24)
+        : LV_HOR_RES * 75 / 100;
     if (stacked_header) {
         // The fixed status slot prevents status/notification swaps from moving
         // the icon row or changing the space reserved at the top of the page.
@@ -330,36 +352,39 @@ void HomeView::CreateUi() {
     }
 
     status_label_ = lv_label_create(status_parent);
-    lv_obj_set_width(status_label_, stacked_header ? lv_pct(100) : LV_HOR_RES * 75 / 100);
+    lv_obj_set_width(status_label_, stacked_header ? lv_pct(100) : inline_status_width);
     lv_label_set_long_mode(status_label_, LV_LABEL_LONG_SCROLL_CIRCULAR);
     lv_obj_set_style_text_align(status_label_, LV_TEXT_ALIGN_CENTER, 0);
     lv_obj_set_style_text_color(status_label_, theme->text_color(), 0);
+    if (inset_header && text_font != nullptr) {
+        lv_obj_set_style_text_font(status_label_, text_font, 0);
+    }
     lv_label_set_text(status_label_, "");
-    lv_obj_align(status_label_, stacked_header ? LV_ALIGN_CENTER : LV_ALIGN_TOP_MID,
-                 0, stacked_header ? 0 : theme->spacing(6));
+    lv_obj_align(status_label_, grouped_header ? LV_ALIGN_CENTER : LV_ALIGN_TOP_MID,
+                 0, grouped_header ? 0 : theme->spacing(6));
 
     notification_label_ = lv_label_create(status_parent);
-    lv_obj_set_width(notification_label_, stacked_header ? lv_pct(100) : LV_HOR_RES * 75 / 100);
-    if (stacked_header) {
+    lv_obj_set_width(notification_label_, stacked_header ? lv_pct(100) : inline_status_width);
+    if (grouped_header) {
         lv_label_set_long_mode(notification_label_, LV_LABEL_LONG_SCROLL_CIRCULAR);
     }
     lv_obj_set_style_text_align(notification_label_, LV_TEXT_ALIGN_CENTER, 0);
     lv_obj_set_style_text_color(notification_label_, theme->text_color(), 0);
     lv_label_set_text(notification_label_, "");
-    lv_obj_align(notification_label_, stacked_header ? LV_ALIGN_CENTER : LV_ALIGN_TOP_MID,
-                 0, stacked_header ? 0 : theme->spacing(6));
+    lv_obj_align(notification_label_, grouped_header ? LV_ALIGN_CENTER : LV_ALIGN_TOP_MID,
+                 0, grouped_header ? 0 : theme->spacing(6));
     lv_obj_add_flag(notification_label_, LV_OBJ_FLAG_HIDDEN);
 
     chat_message_label_ = lv_label_create(root_);
     lv_label_set_text(chat_message_label_, "");
-    lv_obj_set_width(chat_message_label_, LV_HOR_RES - theme->spacing(8));
+    lv_obj_set_width(chat_message_label_, inset_content ? content_width : LV_HOR_RES - theme->spacing(8));
     lv_label_set_long_mode(chat_message_label_, LV_LABEL_LONG_WRAP);
     lv_obj_set_style_text_align(chat_message_label_, LV_TEXT_ALIGN_CENTER, 0);
     lv_obj_set_style_text_color(chat_message_label_, theme->text_color(), 0);
-    lv_obj_align(chat_message_label_, LV_ALIGN_BOTTOM_MID, 0, -theme->spacing(4));
+    lv_obj_align(chat_message_label_, LV_ALIGN_BOTTOM_MID, 0, -bottom_offset);
 
     subtitle_label_ = lv_label_create(root_);
-    lv_obj_set_width(subtitle_label_, LV_HOR_RES * 90 / 100);
+    lv_obj_set_width(subtitle_label_, inset_content ? content_width : LV_HOR_RES * 90 / 100);
     // Presenter 负责推进句段；当前句段在内容高度自适应的标签内换行，
     // 不用省略号替换尾部。标签底部对齐，新增行向上扩展，最多三行。
     lv_obj_set_height(subtitle_label_, LV_SIZE_CONTENT);
@@ -371,13 +396,13 @@ void HomeView::CreateUi() {
     if (text_font != nullptr) {
         lv_obj_set_style_text_font(subtitle_label_, text_font, 0);
     }
-    lv_obj_align(subtitle_label_, LV_ALIGN_BOTTOM_MID, 0, -theme->spacing(4));
+    lv_obj_align(subtitle_label_, LV_ALIGN_BOTTOM_MID, 0, -bottom_offset);
     lv_label_set_text(subtitle_label_, "");
     lv_obj_add_flag(subtitle_label_, LV_OBJ_FLAG_HIDDEN);
 #endif
 
     music_bar_ = lv_obj_create(root_);
-    lv_obj_set_size(music_bar_, LV_HOR_RES * 90 / 100, LV_SIZE_CONTENT);
+    lv_obj_set_size(music_bar_, inset_content ? content_width : LV_HOR_RES * 90 / 100, LV_SIZE_CONTENT);
     SetTransparent(music_bar_);
     lv_obj_set_style_pad_column(music_bar_, theme->spacing(2), 0);
     lv_obj_set_flex_flow(music_bar_, LV_FLEX_FLOW_ROW);
@@ -385,7 +410,9 @@ void HomeView::CreateUi() {
                           LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
     lv_obj_add_flag(music_bar_, LV_OBJ_FLAG_FLOATING);
     lv_obj_add_flag(music_bar_, LV_OBJ_FLAG_HIDDEN);
-    lv_obj_align(music_bar_, LV_ALIGN_BOTTOM_MID, 0, -theme->spacing(4));
+    lv_obj_align(music_bar_, LV_ALIGN_BOTTOM_MID, 0,
+                 -bottom_offset + ((inset_header || inset_content)
+                     ? lv_obj_get_style_pad_bottom(root_, LV_PART_MAIN) : 0));
 
     music_icon_label_ = lv_label_create(music_bar_);
     lv_label_set_text(music_icon_label_, FONT_AWESOME_MUSIC);
@@ -395,7 +422,10 @@ void HomeView::CreateUi() {
     lv_obj_set_style_text_color(music_icon_label_, theme->text_color(), 0);
 
     music_title_label_ = lv_label_create(music_bar_);
-    lv_obj_set_width(music_title_label_, LV_HOR_RES * 72 / 100);
+    lv_obj_set_width(music_title_label_, inset_content ? 0 : LV_HOR_RES * 72 / 100);
+    if (inset_content) {
+        lv_obj_set_flex_grow(music_title_label_, 1);
+    }
     // 始终只显示当前曲目；歌名超出可用宽度时循环滚动，确保完整可见。
     lv_label_set_long_mode(music_title_label_, LV_LABEL_LONG_SCROLL_CIRCULAR);
     lv_obj_set_style_text_align(music_title_label_, LV_TEXT_ALIGN_CENTER, 0);
@@ -407,7 +437,8 @@ void HomeView::CreateUi() {
 
 #ifdef CONFIG_LSPLATFORM
     image_container_ = lv_obj_create(root_);
-    lv_obj_set_size(image_container_, 160, 120);
+    lv_obj_set_size(image_container_, static_cast<int>(160 * layout.image_scale),
+                    static_cast<int>(120 * layout.image_scale));
     lv_obj_align(image_container_, LV_ALIGN_CENTER, 0, 0);
     lv_obj_set_style_bg_color(image_container_, theme->background_color(), 0);
     lv_obj_set_style_border_width(image_container_, 0, 0);
@@ -544,6 +575,10 @@ void HomeView::RenderEmotion(const std::string& emotion, bool one_shot, uint32_t
     if (animation_player_ != nullptr) {
         animation_player_->Stop();
     }
+    const auto emoji_scale = display_->GetLayout().emoji_scale;
+    lv_image_set_scale(emoji_image_, static_cast<uint32_t>(256 * emoji_scale));
+    // Avoid bilinear sampling on every enlarged animation frame.
+    lv_image_set_antialias(emoji_image_, emoji_scale <= 1.0f);
     // Small portrait panels need the same animation assets fitted between
     // the status bar and subtitles. Leave larger existing layouts unchanged.
     if (IsCompactPortrait(display_)) {

@@ -115,6 +115,13 @@ mkdir -p main/boards/myvendor/my-custom-board
 - `name`: 编译输出的固件包名称，建议与目录名一致
 - `sdkconfig_append`: 额外的 sdkconfig 配置项数组，会追加到默认配置中
 
+圆形屏幕还应声明 `"display_shape": "round"`。需要避开屏幕边缘时，
+由板级 Display 子类重写 `GetLayout()`，提供状态栏宽度、顶部偏移、
+字幕宽度、底部偏移及二维码尺寸。Home 和二维码页面读取这些参数；
+宽度为零、底部偏移为负时沿用页面默认布局。
+`emoji_scale` 设置表情的绘制倍率，`image_scale` 设置图片容器的尺寸倍率，
+默认均为 1，支持小数。
+
 **常用的 sdkconfig_append 配置：**
 ```json
 // Flash 大小
