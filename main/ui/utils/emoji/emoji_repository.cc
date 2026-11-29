@@ -84,7 +84,11 @@ private:
         // the repository owns the smaller RGB565 allocation until its last user exits.
         struct DecoderSession {
             lv_image_decoder_dsc_t descriptor{};
-            ~DecoderSession() { lv_image_decoder_close(&descriptor); }
+            // A failed open can select a decoder without a decoded buffer.
+            bool opened = false;
+            ~DecoderSession() {
+                if (opened) lv_image_decoder_close(&descriptor);
+            }
         } session;
         lv_image_decoder_args_t args{};
         args.no_cache = true;
@@ -92,6 +96,7 @@ private:
             ESP_LOGW(TAG, "表情预解码失败，保留原图");
             return nullptr;
         }
+        session.opened = true;
         const auto* decoded = session.descriptor.decoded;
         if (decoded == nullptr || decoded->data == nullptr ||
             decoded->header.cf != LV_COLOR_FORMAT_ARGB8888 ||
