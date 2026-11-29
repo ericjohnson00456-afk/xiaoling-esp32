@@ -85,21 +85,13 @@ SpiLcdDisplay::SpiLcdDisplay(esp_lcd_panel_io_handle_t panel_io, esp_lcd_panel_h
     : LcdDisplay(panel_io, panel, width, height),
       spi_bus_arbiter_(spi_bus_arbiter) {
 
-    // draw white
-    std::vector<uint16_t> buffer(width_, 0xFFFF);
-    for (int y = 0; y < height_; y++) {
-        esp_lcd_panel_draw_bitmap(panel_, 0, y, width_, y + 1, buffer.data());
-    }
-
-    // Set the display to on
-    ESP_LOGI(TAG, "Turning display on");
-    {
-        esp_err_t __err = esp_lcd_panel_disp_on_off(panel_, true);
-        if (__err == ESP_ERR_NOT_SUPPORTED) {
-            ESP_LOGW(TAG, "Panel does not support disp_on_off; assuming ON");
-        } else {
-            ESP_ERROR_CHECK(__err);
-        }
+    // Some panel init sequences already enable display output. Keep it off
+    // until LVGL has submitted the complete first frame.
+    const esp_err_t panel_off = esp_lcd_panel_disp_on_off(panel_, false);
+    if (panel_off == ESP_ERR_NOT_SUPPORTED) {
+        ESP_LOGW(TAG, "Panel does not support disp_on_off");
+    } else {
+        ESP_ERROR_CHECK(panel_off);
     }
 
 #if CONFIG_SPIRAM
@@ -213,6 +205,24 @@ SpiLcdDisplay::SpiLcdDisplay(esp_lcd_panel_io_handle_t panel_io, esp_lcd_panel_h
     }
 
     SetupUI();
+
+    lv_display_add_event_cb(display_, FirstFrameReady, LV_EVENT_REFR_READY, this);
+    lv_obj_invalidate(lv_display_get_screen_active(display_));
+}
+
+void SpiLcdDisplay::FirstFrameReady(lv_event_t* event) {
+    auto* owner = static_cast<SpiLcdDisplay*>(lv_event_get_user_data(event));
+    if (owner == nullptr) {
+        return;
+    }
+    // SPI/i80 parameter transactions drain queued pixel transfers before
+    // sending the display-on command, including the final asynchronous flush.
+    const esp_err_t err = esp_lcd_panel_disp_on_off(owner->panel_, true);
+    if (err != ESP_ERR_NOT_SUPPORTED) {
+        ESP_ERROR_CHECK(err);
+    }
+    lv_display_remove_event_cb_with_user_data(owner->display_, FirstFrameReady, owner);
+    ESP_LOGI(TAG, "Turning display on after first frame");
 }
 
 void SpiLcdDisplay::BlockingFlushWait(lv_display_t* display) {

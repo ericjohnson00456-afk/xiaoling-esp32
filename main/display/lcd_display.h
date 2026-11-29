@@ -105,6 +105,7 @@ private:
 
     static void RefreshStatsEvent(lv_event_t* event);
     static void BlockingFlushWait(lv_display_t* display);
+    static void FirstFrameReady(lv_event_t* event);
 
     static void SharedBusFlushStart(lv_event_t* event);
     static bool SharedBusFlushDone(esp_lcd_panel_io_handle_t panel_io,
