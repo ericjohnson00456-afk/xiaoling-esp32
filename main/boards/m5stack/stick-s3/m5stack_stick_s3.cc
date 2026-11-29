@@ -163,27 +163,7 @@ private:
     }
 
     void InitializeButtons() {
-        boot_button_.OnClick([]() {
-            Application::GetInstance().HandleButtonClick(1);
-        });
-        boot_button_.OnDoubleClick([]() {
-            Application::GetInstance().HandleButtonClick(2);
-        });
-        boot_button_.OnMultipleClick([]() {
-            Application::GetInstance().HandleButtonClick(3);
-        }, 3);
-        boot_button_.OnMultipleClick([]() {
-            Application::GetInstance().HandleButtonClick(4);
-        }, 4);
-        boot_button_.OnMultipleClick([]() {
-            Application::GetInstance().HandleButtonClick(5);
-        }, 5);
-        boot_button_.OnMultipleClickAtLeast([](uint8_t click_count) {
-            Application::GetInstance().HandleButtonClick(click_count);
-        }, 8);
-        boot_button_.OnLongPress([]() {
-            Application::GetInstance().HandleButtonLongPress();
-        });
+        boot_button_.BindSystemActions();
 
         // User button on GPIO12: single click sets stored volume to 60%
         user_button_.OnClick([this]() {

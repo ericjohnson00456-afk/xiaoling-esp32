@@ -2,6 +2,7 @@
 #include "miniapp/miniapp_input.h"
 #include "miniapp/miniapp_platform.h"
 #include "button.h"
+#include "application.h"
 
 #include <button_gpio.h>
 #include <esp_log.h>
@@ -56,6 +57,15 @@ Button::~Button() {
 
 void Button::OnPressDown(std::function<void()> callback) { on_press_down_ = std::move(callback); }
 void Button::OnPressUp(std::function<void()> callback) { on_press_up_ = std::move(callback); }
+
+void Button::BindSystemActions() {
+    OnMultipleClickAtLeast([](uint8_t click_count) {
+        Application::GetInstance().HandleButtonClick(click_count);
+    }, 1);
+    OnLongPress([]() {
+        Application::GetInstance().HandleButtonLongPress();
+    });
+}
 
 void Button::SetMiniapp(const char* id, const char* label, bool exit_key) {
     if (!button_handle_) return;

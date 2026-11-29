@@ -206,14 +206,7 @@ private:
 
     // 按钮初始化
     void InitializeButtons() {
-        boot_button_.OnClick([this]() {
-            auto& app = Application::GetInstance();
-            if (app.GetDeviceState() == kDeviceStateStarting) {
-                EnterWifiConfigMode();
-                return;
-            }
-            app.ToggleChatState();
-        });
+        boot_button_.BindSystemActions();
     }
 
     // 显示屏初始化（以ST7789为例）
@@ -298,6 +291,10 @@ public:
 // 注册开发板
 DECLARE_BOARD(MyCustomBoard);
 ```
+
+系统功能键调用 `Button::BindSystemActions()` 统一绑定单击交互及返回、双击拍照、
+三击配置二维码、四击重开小应用、五击清除配网、八击及以上恢复出厂，以及长按操作。
+音量键等独立按键保留各自的硬件回调。
 
 ### 4. 添加构建系统配置
 

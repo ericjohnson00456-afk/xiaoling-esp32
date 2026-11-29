@@ -101,24 +101,7 @@ private:
         boot_button_.OnLongPress([]() {
             Application::GetInstance().HandleButtonLongPress();
         });
-        boot_button_.OnClick([]() {
-            Application::GetInstance().HandleButtonClick(1);
-        });
-        boot_button_.OnDoubleClick([]() {
-            Application::GetInstance().HandleButtonClick(2);
-        });
-        boot_button_.OnMultipleClick([]() {
-            Application::GetInstance().HandleButtonClick(3);
-        }, 3);
-        boot_button_.OnMultipleClick([]() {
-            Application::GetInstance().HandleButtonClick(4);
-        }, 4);
-        boot_button_.OnMultipleClick([]() {
-            Application::GetInstance().HandleButtonClick(5);
-        }, 5);
-        boot_button_.OnMultipleClickAtLeast([](uint8_t click_count) {
-            Application::GetInstance().HandleButtonClick(click_count);
-        }, 8);
+        boot_button_.BindSystemActions();
 
         // The top button drives a hardware latch: GPIO1 low means muted and
         // GPIO1 high means unmuted. Muting physically blocks the microphone;

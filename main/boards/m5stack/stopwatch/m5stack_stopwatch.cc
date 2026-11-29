@@ -301,27 +301,7 @@ private:
     }
 
     void InitializeButtons() {
-        button1_.OnClick([]() {
-            Application::GetInstance().HandleButtonClick(1);
-        });
-        button1_.OnDoubleClick([]() {
-            Application::GetInstance().HandleButtonClick(2);
-        });
-        button1_.OnMultipleClick([]() {
-            Application::GetInstance().HandleButtonClick(3);
-        }, 3);
-        button1_.OnMultipleClick([]() {
-            Application::GetInstance().HandleButtonClick(4);
-        }, 4);
-        button1_.OnMultipleClick([]() {
-            Application::GetInstance().HandleButtonClick(5);
-        }, 5);
-        button1_.OnMultipleClickAtLeast([](uint8_t click_count) {
-            Application::GetInstance().HandleButtonClick(click_count);
-        }, 8);
-        button1_.OnLongPress([]() {
-            Application::GetInstance().HandleButtonLongPress();
-        });
+        button1_.BindSystemActions();
 
         button2_.OnClick([]() {
             Application::GetInstance().ToggleChatState();

@@ -20,6 +20,9 @@ public:
 
     void SetMiniapp(const char* id, const char* label, bool exit_key = false);
 
+    // Route the system function key's click counts and long press to Application.
+    void BindSystemActions();
+
     void OnPressDown(std::function<void()> callback);
     void OnPressUp(std::function<void()> callback);
     void OnLongPress(std::function<void()> callback);
