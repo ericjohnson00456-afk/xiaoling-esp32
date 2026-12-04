@@ -111,7 +111,7 @@ public:
     }
 
     void SetBrightness(uint8_t brightness) {
-        brightness = ((brightness + 641) >> 5);
+        brightness = brightness == 0 ? 0 : ((brightness + 641) >> 5);
         WriteReg(0x99, brightness);
     }
 };
