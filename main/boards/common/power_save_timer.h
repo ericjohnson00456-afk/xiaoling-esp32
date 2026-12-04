@@ -7,7 +7,8 @@
 
 class PowerSaveTimer {
 public:
-    PowerSaveTimer(int cpu_max_freq, int seconds_to_sleep = 20, int seconds_to_shutdown = -1);
+    PowerSaveTimer(int cpu_max_freq, int seconds_to_sleep = 20, int seconds_to_shutdown = -1,
+                   int seconds_to_screen_off = -1);
     ~PowerSaveTimer();
 
     void SetEnabled(bool enabled);
@@ -15,6 +16,9 @@ public:
     void OnExitSleepMode(std::function<void()> callback);
     // Once per idle cycle; WakeUp() or enabling a disabled timer rearms it.
     void OnShutdownRequest(std::function<void()> callback);
+    void OnScreenOffRequest(std::function<void()> callback);
+    void OnScreenOnRequest(std::function<void()> callback);
+    void SetCharging(bool charging);
     void WakeUp();
 
 private:
@@ -25,12 +29,17 @@ private:
     bool in_sleep_mode_ = false;
     bool is_wake_word_running_ = false;
     bool shutdown_requested_ = false;
+    bool charging_ = false;
+    bool screen_off_ = false;
     int ticks_ = 0;
     int cpu_max_freq_;
     int seconds_to_sleep_;
+    int seconds_to_screen_off_;
     int seconds_to_shutdown_;
 
     std::function<void()> on_enter_sleep_mode_;
     std::function<void()> on_exit_sleep_mode_;
+    std::function<void()> on_screen_off_request_;
+    std::function<void()> on_screen_on_request_;
     std::function<void()> on_shutdown_request_;
 };

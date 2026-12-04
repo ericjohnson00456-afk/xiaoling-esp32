@@ -7,8 +7,12 @@
 #define TAG "PowerSaveTimer"
 
 
-PowerSaveTimer::PowerSaveTimer(int cpu_max_freq, int seconds_to_sleep, int seconds_to_shutdown)
-    : cpu_max_freq_(cpu_max_freq), seconds_to_sleep_(seconds_to_sleep), seconds_to_shutdown_(seconds_to_shutdown) {
+PowerSaveTimer::PowerSaveTimer(int cpu_max_freq, int seconds_to_sleep, int seconds_to_shutdown,
+                               int seconds_to_screen_off)
+    : cpu_max_freq_(cpu_max_freq),
+      seconds_to_sleep_(seconds_to_sleep),
+      seconds_to_screen_off_(seconds_to_screen_off),
+      seconds_to_shutdown_(seconds_to_shutdown) {
     esp_timer_create_args_t timer_args = {
         .callback = [](void* arg) {
             auto self = static_cast<PowerSaveTimer*>(arg);
@@ -60,6 +64,29 @@ void PowerSaveTimer::OnShutdownRequest(std::function<void()> callback) {
     on_shutdown_request_ = callback;
 }
 
+void PowerSaveTimer::OnScreenOffRequest(std::function<void()> callback) {
+    on_screen_off_request_ = callback;
+}
+
+void PowerSaveTimer::OnScreenOnRequest(std::function<void()> callback) {
+    on_screen_on_request_ = callback;
+}
+
+void PowerSaveTimer::SetCharging(bool charging) {
+    if (charging_ == charging) return;
+
+    charging_ = charging;
+    ticks_ = 0;
+    shutdown_requested_ = false;
+
+    if (charging_ && screen_off_) {
+        screen_off_ = false;
+        if (on_screen_on_request_) {
+            on_screen_on_request_();
+        }
+    }
+}
+
 void PowerSaveTimer::PowerSaveCheck() {
     auto& app = Application::GetInstance();
     if (!app.CanEnterSleepMode()) {
@@ -100,8 +127,14 @@ void PowerSaveTimer::PowerSaveCheck() {
             }
         }
     }
+    if (!charging_ && seconds_to_screen_off_ != -1 && ticks_ >= seconds_to_screen_off_ && !screen_off_) {
+        if (on_screen_off_request_) {
+            on_screen_off_request_();
+            screen_off_ = true;
+        }
+    }
     if (seconds_to_shutdown_ != -1 && ticks_ >= seconds_to_shutdown_ &&
-        on_shutdown_request_ && !shutdown_requested_) {
+        !charging_ && on_shutdown_request_ && !shutdown_requested_) {
         // Latch first so a callback can start another idle cycle with WakeUp().
         shutdown_requested_ = true;
         on_shutdown_request_();
@@ -112,6 +145,12 @@ void PowerSaveTimer::WakeUp() {
     auto& app = Application::GetInstance();
     ticks_ = 0;
     shutdown_requested_ = false;
+    if (screen_off_) {
+        screen_off_ = false;
+        if (on_screen_on_request_) {
+            on_screen_on_request_();
+        }
+    }
     if (in_sleep_mode_) {
         ESP_LOGI(TAG, "Exiting power save mode");
         in_sleep_mode_ = false;
