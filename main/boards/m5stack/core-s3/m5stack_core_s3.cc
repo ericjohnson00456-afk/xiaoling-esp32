@@ -212,10 +212,16 @@ private:
     SpiBusArbiter spi_bus_arbiter_;
 
     void InitializePowerSaveTimer() {
-        power_save_timer_ = new PowerSaveTimer(-1, 60, 300);
+        power_save_timer_ = new PowerSaveTimer(-1, 30, 3600, 300);
         power_save_timer_->OnEnterSleepMode([this]() {
             GetDisplay()->SetPowerSaveMode(true);
             GetBacklight()->SetBrightness(10);
+        });
+        power_save_timer_->OnScreenOffRequest([this]() {
+            GetBacklight()->SetBrightness(0);
+        });
+        power_save_timer_->OnScreenOnRequest([this]() {
+            GetBacklight()->RestoreBrightness();
         });
         power_save_timer_->OnExitSleepMode([this]() {
             GetDisplay()->SetPowerSaveMode(false);
@@ -543,15 +549,12 @@ public:
     }
 
     virtual bool GetBatteryLevel(int &level, bool& charging, bool& discharging) override {
-        static bool last_discharging = false;
         // AXP2101 会将充电完成单独报告，不再保持正在充电状态。
         // 电池充满但仍连接 USB 电源时，继续显示充电闪电图标。
         charging = pmic_->IsCharging() || pmic_->IsChargingDone();
         discharging = pmic_->IsDischarging();
-        if (discharging != last_discharging) {
-            power_save_timer_->SetEnabled(discharging);
-            last_discharging = discharging;
-        }
+        power_save_timer_->SetCharging(charging);
+        power_save_timer_->SetEnabled(true);
 
         level = pmic_->GetBatteryLevel();
         return true;
