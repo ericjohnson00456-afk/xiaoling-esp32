@@ -11,6 +11,7 @@
 #include "M5PM1.h"
 #include "config.h"
 #include "ui/i18n/lang_config.h"
+#include "power_save_timer.h"
 #include <esp_log.h>
 #include <driver/i2c_master.h>
 #include <driver/spi_master.h>
@@ -133,6 +134,7 @@ private:
     Button button2_;
     RoundLcdDisplay* display_;
     StopwatchBacklight* backlight_;
+    PowerSaveTimer* power_save_timer_;
 
     void InitializeI2c() {
         i2c_master_bus_config_t i2c_bus_cfg = {
@@ -308,18 +310,42 @@ private:
         });
     }
 
+    void InitializePowerSaveTimer() {
+        power_save_timer_ = new PowerSaveTimer(-1, 30, 3600, 300);
+        power_save_timer_->OnEnterSleepMode([this]() {
+            GetDisplay()->SetPowerSaveMode(true);
+            GetBacklight()->SetBrightness(10);
+        });
+        power_save_timer_->OnScreenOffRequest([this]() {
+            GetBacklight()->SetBrightness(0);
+        });
+        power_save_timer_->OnScreenOnRequest([this]() {
+            GetBacklight()->RestoreBrightness();
+        });
+        power_save_timer_->OnExitSleepMode([this]() {
+            GetDisplay()->SetPowerSaveMode(false);
+            GetBacklight()->RestoreBrightness();
+        });
+        power_save_timer_->OnShutdownRequest([this]() {
+            pmic_.shutdown();
+        });
+        power_save_timer_->SetEnabled(true);
+    }
+
 public:
     M5StackStopwatchBoard()
         : i2c_bus_(nullptr),
           button1_(BUTTON1_GPIO),
           button2_(BUTTON2_GPIO),
           display_(nullptr),
-          backlight_(nullptr) {
+          backlight_(nullptr),
+          power_save_timer_(nullptr) {
         InitializeI2c();
         InitializeSpi();
         InitializeDisplay();
         InitializeTouch();
         InitializeButtons();
+        InitializePowerSaveTimer();
     }
 
     AudioCodec* GetAudioCodec() override {
@@ -350,6 +376,8 @@ public:
             // M5PM1 charge status is active low: 0 means charging, 1 means not charging
             charging = (charge_state_level == 0);
             discharging = !charging;
+            power_save_timer_->SetCharging(charging);
+            power_save_timer_->SetEnabled(true);
         }
 
         const int BATTERY_MIN_VOLTAGE = 3400;
