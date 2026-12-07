@@ -10,6 +10,7 @@
 #include "power_save_timer.h"
 
 #include <esp_log.h>
+#include <esp_sleep.h>
 #include <esp_lcd_panel_vendor.h>
 #include <driver/i2c_master.h>
 #include <driver/spi_common.h>
@@ -48,16 +49,26 @@ private:
     PowerSaveTimer* power_save_timer_ = nullptr;
 
     void InitializePowerSaveTimer() {
-        // BOX-3 没有可控的 PMIC 关机通道，先提供与其他版型一致的 60 秒
-        // 空闲休眠：降低屏幕亮度并暂停显示刷新，唤醒时恢复原亮度。
-        power_save_timer_ = new PowerSaveTimer(-1, 60, -1);
+        // BOX-3 没有可控的 PMIC 关机通道，关机阶段使用深度睡眠。
+        // 空闲 30 秒进入屏息，5 分钟关闭背光，唤醒时恢复原亮度。
+        power_save_timer_ = new PowerSaveTimer(-1, 30, 3600, 300);
         power_save_timer_->OnEnterSleepMode([this]() {
             GetDisplay()->SetPowerSaveMode(true);
             GetBacklight()->SetBrightness(10);
         });
+        power_save_timer_->OnScreenOffRequest([this]() {
+            GetBacklight()->SetBrightness(0);
+        });
+        power_save_timer_->OnScreenOnRequest([this]() {
+            GetBacklight()->RestoreBrightness();
+        });
         power_save_timer_->OnExitSleepMode([this]() {
             GetDisplay()->SetPowerSaveMode(false);
             GetBacklight()->RestoreBrightness();
+        });
+        power_save_timer_->OnShutdownRequest([]() {
+            esp_sleep_enable_ext0_wakeup(BOOT_BUTTON_GPIO, 0);
+            esp_deep_sleep_start();
         });
         power_save_timer_->SetEnabled(true);
     }
@@ -230,11 +241,8 @@ public:
         // supply.
         charging = usb_serial_jtag_is_connected();
         discharging = !charging;
-        static bool last_discharging = false;
-        if (discharging != last_discharging) {
-            power_save_timer_->SetEnabled(discharging);
-            last_discharging = discharging;
-        }
+        power_save_timer_->SetCharging(charging);
+        power_save_timer_->SetEnabled(true);
         return true;
     }
 
