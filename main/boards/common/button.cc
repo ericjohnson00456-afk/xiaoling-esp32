@@ -146,6 +146,19 @@ void Button::OnLongPress(std::function<void()> callback) {
     }, this);
 }
 
+void Button::OnLongPressRepeat(std::function<void()> callback) {
+    on_long_press_repeat_ = std::move(callback);
+    if (button_handle_ == nullptr) {
+        return;
+    }
+    iot_button_register_cb(button_handle_, BUTTON_LONG_PRESS_HOLD, nullptr, [](void* handle, void* usr_data) {
+        Button* button = static_cast<Button*>(usr_data);
+        if (!button->SuppressForMiniapp() && button->on_long_press_repeat_) {
+            button->on_long_press_repeat_();
+        }
+    }, this);
+}
+
 void Button::OnClick(std::function<void()> callback) {
     on_click_ = std::move(callback);
     if (button_handle_ == nullptr) {
