@@ -931,6 +931,11 @@ void HomeView::SetBattery(int level, bool charging) {
             battery_icon_index_ = -1;
             return;
         }
+        if (battery_icon_ != nullptr) {
+            const auto* old_icon = battery_icon_->image_dsc();
+            lv_image_set_src(battery_image_, nullptr);
+            lv_image_cache_drop(old_icon);
+        }
         battery_icon_ = std::make_unique<LvglRawImage>(
             const_cast<uint8_t*>(asset.address), asset.size);
         battery_icon_index_ = icon_index;
@@ -939,6 +944,7 @@ void HomeView::SetBattery(int level, bool charging) {
 
     lv_image_set_src(battery_image_, battery_icon_->image_dsc());
     lv_obj_remove_flag(battery_image_, LV_OBJ_FLAG_HIDDEN);
+
 #else
     (void)level;
     (void)charging;
