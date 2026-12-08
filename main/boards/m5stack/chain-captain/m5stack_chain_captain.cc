@@ -7,6 +7,7 @@
 #include "i2c_device.h"
 #include "ui/i18n/lang_config.h"
 #include "backlight.h"
+#include "power_save_timer.h"
 #include <driver/i2c_master.h>
 #include <esp_lcd_panel_vendor.h>
 #include <esp_lcd_panel_io.h>
@@ -71,6 +72,19 @@ typedef enum {
     BSP_PA_MODE_4 = 4,
 } bsp_pa_mode_t;
 
+class ChainCaptainBacklight : public Backlight {
+public:
+    explicit ChainCaptainBacklight(M5IOE1& ioe) : ioe_(ioe) {}
+
+protected:
+    void SetBrightnessImpl(uint8_t brightness) override {
+        ioe_.setPwmDuty(M5IOE1_PWM_CH3, brightness, false, true);
+    }
+
+private:
+    M5IOE1& ioe_;
+};
+
 class M5StackChainCaptainBoard : public WifiBoard {
 private:
     Button boot_button_;
@@ -80,6 +94,8 @@ private:
     i2c_master_bus_handle_t i2c_bus_;
     M5PM1 pmic_;
     M5IOE1 ioe_;
+    ChainCaptainBacklight* backlight_ = nullptr;
+    PowerSaveTimer* power_save_timer_ = nullptr;
     TaskHandle_t pmic_irq_task_ = nullptr;
     bool pa_pin_configured = false;
 
@@ -238,7 +254,35 @@ private:
         ioe_.pinMode(IOE_PIN_BACKLIGHT, OUTPUT);
         ioe_.setDriveMode(IOE_PIN_BACKLIGHT, M5IOE1_DRIVE_PUSHPULL);
         ioe_.setPwmFrequency(1000);
-        ioe_.setPwmDuty(M5IOE1_PWM_CH3, 100, false, true);
+        ioe_.setPwmDuty(M5IOE1_PWM_CH3, 0, false, true);
+        backlight_ = new ChainCaptainBacklight(ioe_);
+        backlight_->RestoreBrightness();
+    }
+
+    void InitializePowerSaveTimer() {
+        power_save_timer_ = new PowerSaveTimer(-1, 30, 3600, 300);
+        power_save_timer_->OnEnterSleepMode([this]() {
+            GetDisplay()->SetPowerSaveMode(true);
+            GetBacklight()->SetBrightness(10);
+        });
+        power_save_timer_->OnScreenOffRequest([this]() {
+            GetBacklight()->SetBrightness(0);
+        });
+        power_save_timer_->OnScreenOnRequest([this]() {
+            GetBacklight()->RestoreBrightness();
+        });
+        power_save_timer_->OnExitSleepMode([this]() {
+            GetDisplay()->SetPowerSaveMode(false);
+            GetBacklight()->RestoreBrightness();
+        });
+        power_save_timer_->OnShutdownRequest([this]() {
+            pmic_.shutdown();
+        });
+        // Enable only after a successful battery read supplies charging state.
+        int level = 0;
+        bool charging = false;
+        bool discharging = false;
+        GetBatteryLevel(level, charging, discharging);
     }
 
     void InitializeSpi() {
@@ -291,8 +335,10 @@ private:
 
     void InitializeButtons() {
         boot_button_.BindSystemActions();
+        boot_button_.OnPressDown([this]() { power_save_timer_->WakeUp(); });
 
         auto adjust_volume = [this](int delta) {
+            power_save_timer_->WakeUp();
             auto* codec = GetAudioCodec();
             int volume = codec->output_volume() + delta;
             volume = std::clamp(volume, 0, 100);
@@ -317,6 +363,7 @@ public:
         InitializeSpi();
         InitializeLcdDisplay();
         InitializeBacklight();
+        InitializePowerSaveTimer();
         InitializeButtons();
         bsp_audio_set_pa_mode(BSP_PA_MODE_4);
     }
@@ -342,19 +389,36 @@ public:
         return display_;
     }
 
+    Backlight* GetBacklight() override {
+        return backlight_;
+    }
+
+    void SetPowerSaveLevel(PowerSaveLevel level) override {
+        if (power_save_timer_ != nullptr && level != PowerSaveLevel::LOW_POWER) {
+            power_save_timer_->WakeUp();
+        }
+        WifiBoard::SetPowerSaveLevel(level);
+    }
+
     virtual bool GetBatteryLevel(int& level, bool& charging, bool& discharging) override {
         uint16_t voltage_mv = 0;
         if (pmic_.readVbat(&voltage_mv) != M5PM1_OK) {
+            if (power_save_timer_ != nullptr) power_save_timer_->SetEnabled(false);
             return false;
         }
 
         m5ioe1_err_t charge_state_error = M5IOE1_OK;
         const int charge_state = ioe_.digitalReadWithRes(IOE_PIN_CHARGE_STATE, &charge_state_error);
         if (charge_state_error != M5IOE1_OK || (charge_state != LOW && charge_state != HIGH)) {
+            if (power_save_timer_ != nullptr) power_save_timer_->SetEnabled(false);
             return false;
         }
         charging = charge_state == LOW;
         discharging = !charging;
+        if (power_save_timer_ != nullptr) {
+            power_save_timer_->SetCharging(charging);
+            power_save_timer_->SetEnabled(true);
+        }
         const int BATTERY_MIN_VOLTAGE = 3000;
         const int BATTERY_MAX_VOLTAGE = 4200;
         if (voltage_mv < BATTERY_MIN_VOLTAGE) {
