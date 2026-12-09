@@ -30,9 +30,11 @@ bool ValidateInstallArguments(const cJSON *args, std::string &error) {
     std::set<std::string> keys;
     if (!CollectArgumentKeys(args, keys, error))
         return false;
-    if (keys != std::set<std::string>{"id", "version", "name", "url", "size", "hash"}) {
-        error = "expected id, version, name, url, size and hash";
-        return false;
+    for (const auto *key : {"id", "version", "name", "url", "size", "hash"}) {
+        if (keys.count(key) == 0) {
+            error = "expected id, version, name, url, size and hash";
+            return false;
+        }
     }
     for (const auto *key : {"id", "version", "name", "url", "hash"}) {
         const auto *value = cJSON_GetObjectItemCaseSensitive(args, key);
