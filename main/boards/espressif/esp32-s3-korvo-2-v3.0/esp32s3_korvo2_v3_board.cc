@@ -52,7 +52,6 @@ static const ili9341_lcd_init_cmd_t vendor_specific_init[] = {
 
 class Esp32S3Korvo2V3Board : public WifiBoard {
 private:
-    Button boot_button_;
     Button* adc_button_[BSP_ADC_BUTTON_NUM];
 #if ESP_IDF_VERSION >= ESP_IDF_VERSION_VAL(5, 0, 0)
     adc_oneshot_unit_handle_t bsp_adc_handle = NULL;
@@ -200,31 +199,37 @@ private:
         adc_cfg.min = 2310; // middle is 2410mV
         adc_cfg.max = 2510;
         adc_button_[0] = new AdcButton(adc_cfg);
+        adc_button_[0]->SetMiniapp("function", "录音键", true);
 
         adc_cfg.button_index = BSP_ADC_BUTTON_VOL_MUTE;
         adc_cfg.min = 1880; // middle is 1980mV
         adc_cfg.max = 2080;
         adc_button_[1] = new AdcButton(adc_cfg);
+        adc_button_[1]->SetMiniapp("mute", "静音键");
 
         adc_cfg.button_index = BSP_ADC_BUTTON_PLAY;
         adc_cfg.min = 1550; // middle is 1650mV
         adc_cfg.max = 1750;
         adc_button_[2] = new AdcButton(adc_cfg);
+        adc_button_[2]->SetMiniapp("play", "播放键");
 
         adc_cfg.button_index = BSP_ADC_BUTTON_SET;
         adc_cfg.min = 1015; // middle is 1115mV
         adc_cfg.max = 1215;
         adc_button_[3] = new AdcButton(adc_cfg);
+        adc_button_[3]->SetMiniapp("set", "设置键");
 
         adc_cfg.button_index = BSP_ADC_BUTTON_VOL_DOWN;
         adc_cfg.min = 720; // middle is 820mV
         adc_cfg.max = 920;
         adc_button_[4] = new AdcButton(adc_cfg);
+        adc_button_[4]->SetMiniapp("volume_down", "音量减");
 
         adc_cfg.button_index = BSP_ADC_BUTTON_VOL_UP;
         adc_cfg.min = 280; // middle is 380mV
         adc_cfg.max = 480;
         adc_button_[5] = new AdcButton(adc_cfg);
+        adc_button_[5]->SetMiniapp("volume_up", "音量加");
 
         auto volume_up_button = adc_button_[BSP_ADC_BUTTON_VOL_UP];
         volume_up_button->OnClick([this]() {ChangeVol(10);});
@@ -261,18 +266,9 @@ private:
             }
             app.ToggleChatState();
         });
-        boot_button_.OnClick([this]() {});
-        boot_button_.OnClick([this]() {
-            auto& app = Application::GetInstance();
-            if (app.GetDeviceState() == kDeviceStateStarting) {
-                EnterWifiConfigMode();
-                return;
-            }
-            app.ToggleChatState();
-        });
 
 #if CONFIG_USE_DEVICE_AEC
-        boot_button_.OnDoubleClick([this]() {
+        rec_button->OnDoubleClick([this]() {
             auto& app = Application::GetInstance();
             if (app.GetDeviceState() == kDeviceStateIdle) {
                 app.SetDuplexMode(app.GetDuplexMode() == DuplexMode::kFullDuplex
@@ -399,7 +395,7 @@ private:
     }
 
 public:
-    Esp32S3Korvo2V3Board() : boot_button_(BOOT_BUTTON_GPIO) {
+    Esp32S3Korvo2V3Board() {
         ESP_LOGI(TAG, "Initializing esp32s3_korvo2_v3 Board");
         InitializePowerSaveTimer();
         InitializeI2c();
