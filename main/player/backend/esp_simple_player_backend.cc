@@ -846,7 +846,7 @@ void EspSimplePlayerBackend::DisarmTtsPcmTimeout() {
     }
 }
 
-void EspSimplePlayerBackend::InterruptTtsHttpSocket() {
+void EspSimplePlayerBackend::AbortTtsHttpInput() {
     esp_gmf_pipeline_handle_t pipeline = nullptr;
     esp_gmf_io_handle_t input = nullptr;
     if (handle_ != nullptr &&
@@ -862,6 +862,10 @@ void EspSimplePlayerBackend::InterruptTtsHttpSocket() {
         ESP_LOGI(TAG, "TTS 停止时中止 GMF HTTP 输入: result=0x%x",
                  static_cast<unsigned>(abort_result));
     }
+}
+
+void EspSimplePlayerBackend::InterruptTtsHttpSocket() {
+    AbortTtsHttpInput();
 
     void* http_client = tts_http_client_.exchange(nullptr);
     if (http_client == nullptr) {
@@ -892,7 +896,7 @@ void EspSimplePlayerBackend::HandleTtsPcmTimeout() {
         std::lock_guard<std::mutex> lock(mutex_);
         if (!playing_ || current_request_.channel != PlaybackChannel::kTts ||
             current_request_.session_id != tts_timeout_session_id_ ||
-            tts_timeout_stop_pending_) {
+            tts_timeout_stop_pending_.load()) {
             return;
         }
         const bool received_pcm = output_chunks_.load() != 0;
@@ -935,7 +939,8 @@ void EspSimplePlayerBackend::HandleTtsPcmTimeout() {
                                  : PlaybackEndReason::kFirstPcmTimeout;
             session_id = current_request_.session_id;
             http_client = tts_http_client_.exchange(nullptr);
-            tts_timeout_stop_pending_ = true;
+            stop_reason_ = timeout_reason;
+            tts_timeout_stop_pending_.store(true);
         }
     }
 
@@ -951,6 +956,7 @@ void EspSimplePlayerBackend::HandleTtsPcmTimeout() {
              timeout_type,
              timeout_ms);
     NetworkDiagnostics::LogSnapshot("tts_pcm_timeout");
+    AbortTtsHttpInput();
     if (http_client != nullptr) {
         const int fd = esp_http_client_get_socket(
             static_cast<esp_http_client_handle_t>(http_client));
@@ -974,7 +980,7 @@ void EspSimplePlayerBackend::HandleTtsPcmTimeout() {
                  static_cast<unsigned long>(session_id));
         {
             std::lock_guard<std::mutex> lock(mutex_);
-            tts_timeout_stop_pending_ = false;
+            tts_timeout_stop_pending_.store(false);
         }
         ArmTtsPcmTimeout(timeout_interval_us);
     }
@@ -999,6 +1005,9 @@ int EspSimplePlayerBackend::HandleHttpIoEvent(http_stream_event_msg_t* event) {
     // PRE_REQUEST 发生在 connect 之前；先缩短组件默认的 30 秒连接超时，再保存
     // 句柄供外层看门狗在已经取得 socket 后主动中断。
     if (event->event_id == HTTP_STREAM_PRE_REQUEST) {
+        if (tts_stop_requested_.load() || tts_timeout_stop_pending_.load()) {
+            return ESP_GMF_ERR_FAIL;
+        }
         const auto client =
             static_cast<esp_http_client_handle_t>(event->http_client);
         const esp_err_t timeout_result =
@@ -1008,7 +1017,11 @@ int EspSimplePlayerBackend::HandleHttpIoEvent(http_stream_event_msg_t* event) {
                      esp_err_to_name(timeout_result));
         }
         std::lock_guard<std::mutex> lock(mutex_);
-        if (playing_ && current_request_.channel == PlaybackChannel::kTts) {
+        if (!playing_ || tts_stop_requested_.load() ||
+            tts_timeout_stop_pending_.load()) {
+            return ESP_GMF_ERR_FAIL;
+        }
+        if (current_request_.channel == PlaybackChannel::kTts) {
             // 保存 HTTP 句柄，让五秒超时时可以中断正在 esp_http_client 内部
             // 等待数据的读取操作。
             tts_http_client_ = event->http_client;
@@ -1035,7 +1048,7 @@ int EspSimplePlayerBackend::HandleHttpIoEvent(http_stream_event_msg_t* event) {
         const auto client = static_cast<esp_http_client_handle_t>(event->http_client);
         const int64_t started_us = esp_timer_get_time();
 
-        if (tts_stop_requested_.load()) {
+        if (tts_stop_requested_.load() || tts_timeout_stop_pending_.load()) {
             return 0;
         }
 
@@ -1067,6 +1080,12 @@ int EspSimplePlayerBackend::HandleHttpIoEvent(http_stream_event_msg_t* event) {
             read_len = esp_http_client_read(
                 client, static_cast<char*>(event->buffer), static_cast<int>(requested_bytes));
             read_errno = errno;
+            if (tts_stop_requested_.load() || tts_timeout_stop_pending_.load()) {
+                if (read_len < 0) {
+                    read_len = 0;
+                }
+                break;
+            }
             if (read_len != -ESP_ERR_HTTP_EAGAIN) {
                 break;
             }
@@ -1074,7 +1093,7 @@ int EspSimplePlayerBackend::HandleHttpIoEvent(http_stream_event_msg_t* event) {
             // 部分传输实现会立即返回 EAGAIN，不能在此高频重试占满核心。
             vTaskDelay(1);
 
-            if (tts_stop_requested_.load()) {
+            if (tts_stop_requested_.load() || tts_timeout_stop_pending_.load()) {
                 // 返回 EOF 让 GMF 立即退出当前 HTTP 输入；真正的停止原因仍由
                 // 控制任务中的 stop 命令记录并发布。
                 read_len = 0;
@@ -1082,15 +1101,27 @@ int EspSimplePlayerBackend::HandleHttpIoEvent(http_stream_event_msg_t* event) {
             }
 
             bool request_active = false;
+            bool timed_out = false;
+            const bool stalled_5s =
+                esp_timer_get_time() - started_us >=
+                    static_cast<int64_t>(kTtsPcmStallTimeoutUs);
             {
                 std::lock_guard<std::mutex> lock(mutex_);
                 request_active = playing_ &&
                     current_request_.channel == PlaybackChannel::kTts &&
                     current_request_.session_id == session_id;
+                if (request_active && stalled_5s) {
+                    if (stop_reason_ == PlaybackEndReason::kNone) {
+                        stop_reason_ = output_chunks_.load() != 0
+                                           ? PlaybackEndReason::kPcmStallTimeout
+                                           : PlaybackEndReason::kFirstPcmTimeout;
+                    }
+                    tts_timeout_stop_pending_.store(true);
+                    timed_out = true;
+                }
             }
-            if (!request_active ||
-                esp_timer_get_time() - started_us >=
-                    static_cast<int64_t>(kTtsPcmStallTimeoutUs)) {
+            if (!request_active || timed_out) {
+                read_len = 0;
                 break;
             }
         } while (true);
@@ -1289,14 +1320,24 @@ int EspSimplePlayerBackend::HandleEvent(esp_asp_event_pkt_t* event) {
                                            : PlaybackState::kStopped;
                 terminal = true;
                 break;
-            case ESP_ASP_STATE_FINISHED:
+            case ESP_ASP_STATE_FINISHED: {
                 playing_ = false;
-                draining_ = true;
                 command_pending_playback_ = false;
-                playback_event.state = PlaybackState::kCompleted;
-                playback_event.reason = PlaybackEndReason::kNaturalEnd;
+                const bool natural_end = stop_reason_ == PlaybackEndReason::kNone;
+                draining_ = natural_end;
+                if (natural_end) {
+                    playback_event.state = PlaybackState::kCompleted;
+                    playback_event.reason = PlaybackEndReason::kNaturalEnd;
+                } else if (IsTtsPcmTimeout(stop_reason_)) {
+                    playback_event.state = PlaybackState::kFailed;
+                    playback_event.reason = stop_reason_;
+                } else {
+                    playback_event.state = PlaybackState::kStopped;
+                    playback_event.reason = stop_reason_;
+                }
                 terminal = true;
                 break;
+            }
             case ESP_ASP_STATE_ERROR:
                 playing_ = false;
                 draining_ = false;
@@ -1335,7 +1376,8 @@ int EspSimplePlayerBackend::HandleEvent(esp_asp_event_pkt_t* event) {
              esp_audio_simple_player_state_to_str(state),
              static_cast<unsigned long>(esp_log_timestamp() - playback_started_ms_),
              static_cast<unsigned long>(output_chunks_));
-    if (state == ESP_ASP_STATE_FINISHED) {
+    if (state == ESP_ASP_STATE_FINISHED &&
+        playback_event.state == PlaybackState::kCompleted) {
         audio_output_->MarkPlaybackFinished(AudioOutputEvent{
             .session_id = playback_event.session_id,
         });
@@ -1343,7 +1385,8 @@ int EspSimplePlayerBackend::HandleEvent(esp_asp_event_pkt_t* event) {
         audio_output_->WaitForPlaybackComplete(playback_event.session_id);
         std::lock_guard<std::mutex> lock(mutex_);
         draining_ = false;
-    } else if (state == ESP_ASP_STATE_STOPPED || state == ESP_ASP_STATE_ERROR) {
+    } else if (state == ESP_ASP_STATE_FINISHED ||
+               state == ESP_ASP_STATE_STOPPED || state == ESP_ASP_STATE_ERROR) {
         audio_output_->ClearActivePlaybackQueue(playback_event.session_id);
     }
 
