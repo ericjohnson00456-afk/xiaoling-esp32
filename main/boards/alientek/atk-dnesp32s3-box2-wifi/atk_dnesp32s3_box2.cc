@@ -11,6 +11,7 @@
 #include "power_manager.h"
 
 #include "i2c_device.h"
+#include <memory>
 #include <esp_log.h>
 #include <esp_lcd_panel_vendor.h>
 
@@ -25,8 +26,9 @@ private:
     i2c_master_bus_handle_t i2c_bus_;   
     LcdDisplay* display_;
     esp_io_expander_handle_t io_exp_handle;
-    button_handle_t btns;
-    button_driver_t* btn_driver_ = nullptr;
+    std::unique_ptr<Button> left_button_;
+    std::unique_ptr<Button> middle_button_;
+    std::unique_ptr<Button> right_button_;
     static atk_dnesp32s3_box2_wifi* instance_;
     PowerSaveTimer* power_save_timer_;
     PowerManager* power_manager_;
@@ -238,57 +240,57 @@ private:
         };
         ESP_ERROR_CHECK(iot_button_new_gpio_device(&r_btn_cfg, &r_cfg, &r_btn_handle));
 
-        iot_button_register_cb(l_btn_handle, BUTTON_PRESS_DOWN, nullptr, [](void* button_handle, void* usr_data) {
-            auto self = static_cast<atk_dnesp32s3_box2_wifi*>(usr_data);
-            self->power_save_timer_->WakeUp();
-            self->audio_volume_change(false);
-        }, this);
+        left_button_ = std::make_unique<Button>(l_btn_handle);
+        middle_button_ = std::make_unique<Button>(m_btn_handle);
+        right_button_ = std::make_unique<Button>(r_btn_handle);
+        left_button_->SetMiniapp("left", "左键");
+        middle_button_->SetMiniapp("function", "唤醒键", true);
+        right_button_->SetMiniapp("right", "右键");
 
-        iot_button_register_cb(l_btn_handle, BUTTON_LONG_PRESS_START, nullptr, [](void* button_handle, void* usr_data) {
-            auto self = static_cast<atk_dnesp32s3_box2_wifi*>(usr_data);
-            self->power_save_timer_->WakeUp();
-            self->audio_volume_minimum();
-        }, this);
+        left_button_->OnPressDown([this]() {
+            power_save_timer_->WakeUp();
+            audio_volume_change(false);
+        });
 
-        iot_button_register_cb(m_btn_handle, BUTTON_PRESS_DOWN, nullptr, [](void* button_handle, void* usr_data) {
-            auto self = static_cast<atk_dnesp32s3_box2_wifi*>(usr_data);
-            self->power_save_timer_->WakeUp();
+        left_button_->OnLongPress([this]() {
+            power_save_timer_->WakeUp();
+            audio_volume_minimum();
+        });
+
+        middle_button_->OnPressDown([this]() {
+            power_save_timer_->WakeUp();
             auto& app = Application::GetInstance();
             app.ToggleChatState();
-        }, this);
+        });
 
-        iot_button_register_cb(m_btn_handle, BUTTON_LONG_PRESS_START, nullptr, [](void* button_handle, void* usr_data) {
-            auto self = static_cast<atk_dnesp32s3_box2_wifi*>(usr_data);
-
+        middle_button_->OnLongPress([this]() {
             auto& app = Application::GetInstance();
             if (app.GetDeviceState() == kDeviceStateStarting) {
-                self->EnterWifiConfigMode();
+                EnterWifiConfigMode();
                 return;
             }
 
-            if (self->power_status_ == kDeviceBatterySupply) {
+            if (power_status_ == kDeviceBatterySupply) {
                 auto backlight = Board::GetInstance().GetBacklight();
                 backlight->SetBrightness(0);
-                esp_timer_stop(self->power_manager_->timer_handle_);
-                esp_io_expander_set_dir(self->io_exp_handle, XIO_CHG_CTRL, IO_EXPANDER_OUTPUT);
-                esp_io_expander_set_level(self->io_exp_handle, XIO_CHG_CTRL, 0);
+                esp_timer_stop(power_manager_->timer_handle_);
+                esp_io_expander_set_dir(io_exp_handle, XIO_CHG_CTRL, IO_EXPANDER_OUTPUT);
+                esp_io_expander_set_level(io_exp_handle, XIO_CHG_CTRL, 0);
                 vTaskDelay(pdMS_TO_TICKS(100));
-                esp_io_expander_set_level(self->io_exp_handle, XIO_SYS_POW, 0);
+                esp_io_expander_set_level(io_exp_handle, XIO_SYS_POW, 0);
                 vTaskDelay(pdMS_TO_TICKS(100));
             }
-        }, this);
+        });
 
-        iot_button_register_cb(r_btn_handle, BUTTON_PRESS_DOWN, nullptr, [](void* button_handle, void* usr_data) {
-            auto self = static_cast<atk_dnesp32s3_box2_wifi*>(usr_data);
-            self->power_save_timer_->WakeUp();
-            self->audio_volume_change(true);
-        }, this);
+        right_button_->OnPressDown([this]() {
+            power_save_timer_->WakeUp();
+            audio_volume_change(true);
+        });
 
-        iot_button_register_cb(r_btn_handle, BUTTON_LONG_PRESS_START, nullptr, [](void* button_handle, void* usr_data) {
-            auto self = static_cast<atk_dnesp32s3_box2_wifi*>(usr_data);
-            self->power_save_timer_->WakeUp();
-            self->audio_volume_maxmum();
-        }, this);
+        right_button_->OnLongPress([this]() {
+            power_save_timer_->WakeUp();
+            audio_volume_maxmum();
+        });
     }
 
     void InitializeSt7789Display() {

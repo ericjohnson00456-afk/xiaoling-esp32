@@ -99,6 +99,8 @@ BOOT 通常为 `function`，没有 BOOT 的设备使用已明确适配的主要�
 
 ## 板型与验证
 
+正点原子 BOX2 的 Wi-Fi 和 4G 板型提供 `left`（左键）、`function`（中间唤醒键）和 `right`（右键）。小应用运行时三键用于应用输入，中键长按 3 秒退出；退出后恢复原有系统按键操作。
+
 使用现有 Display 获取尺寸，公共 Button 从板型已有 `config.h` 的 GPIO 定义注册真实按键。ESP32-S3-Korvo-2 V3.0 的六个 ADC 按键分别注册为 `function`（REC）、`mute`、`play`、`set`、`volume_down` 和 `volume_up`；REC 长按 3 秒退出小应用，小应用期间屏蔽音量、配网及双击切换双工模式等系统操作。特殊 PMIC/ADC 输入或 LED 驱动没有适配时保持不支持，不影响板型原有功能。非矩形显示只需在板型 `config.json` 加 `"display_shape": "round"`。
 
 运行时默认在启用小聆平台、PSRAM 且使用完整 printf 的配置上启用；`CONFIG_LIBC_NEWLIB_NANO_FORMAT` 不适用于 Lua 的 64 位整数和浮点格式化。IDF 6 默认使用 Picolibc；使用 Newlib 时也须关闭 Nano printf。未启用运行时的固件仍提供硬件能力查询。
