@@ -6,6 +6,7 @@
 #include "config.h"
 #include "i2c_device.h"
 #include "backlight.h"
+#include "power_save_timer.h"
 #include <driver/i2c_master.h>
 #include <esp_lcd_panel_vendor.h>
 #include <esp_lcd_panel_io.h>
@@ -72,6 +73,26 @@ private:
     LcdDisplay* display_;
     i2c_master_bus_handle_t i2c_bus_;
     M5PM1* pmic_;
+    PowerSaveTimer* power_save_timer_;
+
+    void InitializePowerSaveTimer() {
+        power_save_timer_ = new PowerSaveTimer(-1, 30, 3600, 300);
+        power_save_timer_->OnEnterSleepMode([this]() {
+            GetDisplay()->SetPowerSaveMode(true);
+            GetBacklight()->SetBrightness(10);
+        });
+        power_save_timer_->OnScreenOffRequest([this]() { GetBacklight()->SetBrightness(0); });
+        power_save_timer_->OnScreenOnRequest([this]() { GetBacklight()->RestoreBrightness(); });
+        power_save_timer_->OnExitSleepMode([this]() {
+            GetDisplay()->SetPowerSaveMode(false);
+            GetBacklight()->RestoreBrightness();
+        });
+        power_save_timer_->OnShutdownRequest([this]() { pmic_->shutdown(); });
+        int level = 0;
+        bool charging = false;
+        bool discharging = false;
+        GetBatteryLevel(level, charging, discharging);
+    }
 
     void InitializeI2c() {
         // Initialize I2C peripheral (SYS_I2C/I2C0)
@@ -164,6 +185,8 @@ private:
 
     void InitializeButtons() {
         boot_button_.BindSystemActions();
+        boot_button_.OnPressDown([this]() { power_save_timer_->WakeUp(); });
+        user_button_.OnPressDown([this]() { power_save_timer_->WakeUp(); });
 
         // User button on GPIO12: single click sets stored volume to 60%
         user_button_.OnClick([this]() {
@@ -188,6 +211,7 @@ public:
         InitializePm1(); // Initialize PM1 after I2C, before LCD/Audio
         InitializeSpi();
         InitializeLcdDisplay();
+        InitializePowerSaveTimer();
         InitializeButtons();
         GetBacklight()->SetBrightness(60);
     }
@@ -218,6 +242,13 @@ public:
         return &backlight;
     }
 
+    void SetPowerSaveLevel(PowerSaveLevel level) override {
+        if (power_save_timer_ != nullptr && level != PowerSaveLevel::LOW_POWER) {
+            power_save_timer_->WakeUp();
+        }
+        WifiBoard::SetPowerSaveLevel(level);
+    }
+
     virtual bool GetBatteryLevel(int &level, bool& charging, bool& discharging) override {
         if (!pmic_) {
             return false;
@@ -236,6 +267,10 @@ public:
         }
         charging = (pm1_g0_level == 0);  // Low level means charging
         discharging = !charging;
+        if (power_save_timer_) {
+            power_save_timer_->SetCharging(charging);
+            power_save_timer_->SetEnabled(true);
+        }
 
         // Convert voltage to battery level percentage
         // Typical Li-ion battery: 3.0V (0%) to 4.2V (100%)
