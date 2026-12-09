@@ -238,6 +238,7 @@ private:
     OpusResampler output_resampler_;
     /* TTS URL 播放器等外部 PCM 源的采样率与 codec 输出采样率可能不一致，由它按需重采样 */
     OpusResampler player_resampler_;
+    std::vector<int16_t> player_resampler_pending_;
     int player_resampler_input_rate_ = 0; // 0 表示尚未配置
     std::mutex player_resampler_mutex_;
 

@@ -11,6 +11,7 @@
 #include <esp_heap_caps.h>
 #include <freertos/idf_additions.h>
 #include <algorithm>
+#include <array>
 #include <climits>
 #include <cmath>
 #include <cstring>
@@ -727,6 +728,11 @@ void AudioService::ClearProcessedWakeQueue() {
 // DAC 的唯一写入者。服务端解码 PCM 与本地播放器 PCM 在此串行输出。
 void AudioService::AudioOutputTask() {
     int testing_previous_volume = -1;
+    uint32_t underrun_session_id = 0;
+    int16_t last_player_sample = 0;
+    bool underrun_muted = false;
+    std::vector<int16_t> fade_out_buffer;
+    const std::array<int16_t, AUDIO_CODEC_DMA_FRAME_NUM> keepalive_silence{};
     auto restore_testing_volume = [&]() {
         if (testing_previous_volume >= 0) {
             codec_->SetOutputVolumeTemporary(testing_previous_volume);
@@ -737,18 +743,95 @@ void AudioService::AudioOutputTask() {
     };
     while (true) {
         std::unique_lock<std::mutex> lock(audio_queue_mutex_);
+        auto sync_underrun_session = [&]() {
+            if (player_session_id_ != underrun_session_id) {
+                underrun_session_id = player_session_id_;
+                last_player_sample = 0;
+                underrun_muted = false;
+            }
+        };
+        auto emit_underrun_silence = [&](uint32_t session, bool fade_out) -> bool {
+            if (service_stopped_ || !player_stream_active_.load() ||
+                player_playback_finished_ || player_session_id_ != session ||
+                codec_ == nullptr) {
+                return false;
+            }
+            const int16_t* samples_ptr = keepalive_silence.data();
+            size_t sample_count = keepalive_silence.size();
+            if (fade_out) {
+                const int sample_rate = codec_->output_sample_rate();
+                const size_t dma_bytes = codec_->OutputDmaBufferBytes();
+                FillUnderrunFadeOutAndPadding(
+                    last_player_sample, sample_rate, player_pcm_bytes_,
+                    dma_bytes, AUDIO_CODEC_DMA_FRAME_NUM, fade_out_buffer);
+                samples_ptr = fade_out_buffer.data();
+                sample_count = fade_out_buffer.size();
+            }
+            if (sample_count == 0) {
+                return false;
+            }
+            // 仅同步硬件 DMA 对齐字节账本，不推进字幕时钟或刷新 PCM 活跃时间。
+            player_pcm_bytes_ += sample_count * sizeof(int16_t);
+            last_player_sample = 0;
+            underrun_muted = true;
+            audio_output_busy_ = true;
+            lock.unlock();
+
+            if (!codec_->output_enabled()) {
+                esp_timer_stop(audio_power_timer_);
+                esp_timer_start_periodic(audio_power_timer_,
+                                         AUDIO_POWER_CHECK_INTERVAL_MS * 1000);
+                codec_->EnableOutput(true);
+            }
+            codec_->OutputData(samples_ptr, sample_count);
+
+            lock.lock();
+            audio_output_busy_ = false;
+            audio_queue_cv_.notify_all();
+            sync_underrun_session();
+            return true;
+        };
+
+        sync_underrun_session();
         if (audio_playback_queue_.empty() && player_stream_active_.load() &&
             !player_playback_finished_ && player_output_chunks_.load() != 0 &&
             player_underrun_grace_ms_ != 0) {
             const auto session = player_session_id_;
             const auto grace_ms = player_underrun_grace_ms_;
-            const bool supplied = audio_queue_cv_.wait_for(lock,
-                std::chrono::milliseconds(grace_ms), [this, session]() {
+            const auto now = std::chrono::steady_clock::now();
+            const auto grace_deadline = now + std::chrono::milliseconds(grace_ms);
+            const auto fade_deadline = now + std::chrono::milliseconds(
+                PlaybackUnderrunSilenceTriggerMs(grace_ms));
+            auto next_silence_at = fade_deadline;
+            while (!service_stopped_ && audio_playback_queue_.empty() &&
+                   player_session_id_ == session && !player_playback_finished_ &&
+                   player_stream_active_.load()) {
+                const auto cur = std::chrono::steady_clock::now();
+                if (cur >= grace_deadline) {
+                    break;
+                }
+                if (!underrun_muted && cur >= fade_deadline) {
+                    emit_underrun_silence(session, true);
+                    next_silence_at = std::chrono::steady_clock::now() +
+                                      std::chrono::milliseconds(15);
+                    continue;
+                }
+                if (underrun_muted && cur >= next_silence_at) {
+                    emit_underrun_silence(session, false);
+                    next_silence_at = std::chrono::steady_clock::now() +
+                                      std::chrono::milliseconds(15);
+                    continue;
+                }
+                const auto wake_at = std::min(
+                    grace_deadline, underrun_muted ? next_silence_at : fade_deadline);
+                audio_queue_cv_.wait_until(lock, wake_at, [this, session]() {
                     return service_stopped_ || !audio_playback_queue_.empty() ||
-                           player_session_id_ != session || player_playback_finished_ ||
-                           !player_stream_active_.load();
+                           player_session_id_ != session ||
+                           player_playback_finished_ || !player_stream_active_.load();
                 });
-            if (!supplied && ShouldRebufferPlayback(grace_ms, grace_ms,
+                sync_underrun_session();
+            }
+            if (ShouldRebufferPlayback(grace_ms, grace_ms,
                     audio_playback_queue_.empty(), player_session_id_ == session,
                     player_playback_finished_, player_output_chunks_.load() != 0)) {
                 player_prebuffering_ = true;
@@ -759,10 +842,40 @@ void AudioService::AudioOutputTask() {
                          static_cast<unsigned long>(player_rebuffer_count_));
             }
         }
-        audio_queue_cv_.wait(lock, [this, &testing_previous_volume]() {
-            return !audio_playback_queue_.empty() || service_stopped_ ||
-                   testing_previous_volume >= 0;
-        });
+        while (audio_playback_queue_.empty() && !service_stopped_ &&
+               testing_previous_volume < 0) {
+            sync_underrun_session();
+            if (player_stream_active_.load() && !player_playback_finished_ &&
+                player_output_chunks_.load() != 0 && underrun_muted &&
+                player_session_id_ == underrun_session_id) {
+                const uint32_t silence_session = player_session_id_;
+                const auto wake_at =
+                    std::chrono::steady_clock::now() + std::chrono::milliseconds(15);
+                audio_queue_cv_.wait_until(
+                    lock, wake_at,
+                    [this, &testing_previous_volume, silence_session]() {
+                        return !audio_playback_queue_.empty() || service_stopped_ ||
+                               testing_previous_volume >= 0 ||
+                               player_playback_finished_ ||
+                               !player_stream_active_.load() ||
+                               player_session_id_ != silence_session;
+                    });
+                sync_underrun_session();
+                if (audio_playback_queue_.empty() && !service_stopped_ &&
+                    testing_previous_volume < 0 && underrun_muted &&
+                    player_session_id_ == silence_session &&
+                    !player_playback_finished_ && player_stream_active_.load() &&
+                    std::chrono::steady_clock::now() >= wake_at) {
+                    emit_underrun_silence(silence_session, false);
+                }
+            } else {
+                audio_queue_cv_.wait(lock, [this, &testing_previous_volume]() {
+                    return !audio_playback_queue_.empty() || service_stopped_ ||
+                           testing_previous_volume >= 0;
+                });
+                break;
+            }
+        }
         if (service_stopped_) {
             break;
         }
@@ -785,6 +898,7 @@ void AudioService::AudioOutputTask() {
 
         // TTS 用短缓冲和等待期限；音乐保留字节门槛。保存会话 ID，等待期间
         // 若 tone 接管输出，必须重新读取它的配置，不能继续等旧 TTS 水位。
+        sync_underrun_session();
         const bool is_player =
             audio_playback_queue_.front()->type == kAudioTaskTypePlayerToPlaybackQueue;
         const bool initial_prebuffer = player_output_chunks_.load() == 0;
@@ -792,6 +906,9 @@ void AudioService::AudioOutputTask() {
         const uint32_t max_wait_ms = player_prebuffer_max_wait_ms_;
         const auto buffer_deadline = std::chrono::steady_clock::now() +
                                      std::chrono::milliseconds(max_wait_ms);
+        auto prebuffer_fade_at = std::chrono::steady_clock::now() +
+                                 std::chrono::milliseconds(40);
+        auto prebuffer_silence_at = prebuffer_fade_at;
         const size_t prebuffer_target = initial_prebuffer
                                             ? player_initial_prebuffer_bytes_
                                             : player_recovery_prebuffer_bytes_;
@@ -811,8 +928,24 @@ void AudioService::AudioOutputTask() {
                          static_cast<unsigned>(prebuffer_target),
                          static_cast<unsigned>(audio_playback_queue_.size()));
             }
-            if (max_wait_ms != 0) {
-                if (audio_queue_cv_.wait_until(lock, buffer_deadline) == std::cv_status::timeout) {
+            const bool need_keepalive = !initial_prebuffer && player_stream_active_.load();
+            const auto cur = std::chrono::steady_clock::now();
+            if (need_keepalive && !underrun_muted && cur >= prebuffer_fade_at) {
+                emit_underrun_silence(buffering_session, true);
+                prebuffer_silence_at = std::chrono::steady_clock::now() +
+                                       std::chrono::milliseconds(15);
+            } else if (need_keepalive && underrun_muted && cur >= prebuffer_silence_at) {
+                emit_underrun_silence(buffering_session, false);
+                prebuffer_silence_at = std::chrono::steady_clock::now() +
+                                       std::chrono::milliseconds(15);
+            } else if (max_wait_ms != 0) {
+                auto wake_at = buffer_deadline;
+                if (need_keepalive) {
+                    wake_at = std::min(
+                        wake_at, underrun_muted ? prebuffer_silence_at : prebuffer_fade_at);
+                }
+                if (audio_queue_cv_.wait_until(lock, wake_at) == std::cv_status::timeout &&
+                    std::chrono::steady_clock::now() >= buffer_deadline) {
                     ESP_LOGI(TAG, "播放器缓冲到时先播: session=%lu, pcm=%u/%u, wait=%lums",
                              static_cast<unsigned long>(buffering_session),
                              static_cast<unsigned>(queued_player_pcm_bytes_),
@@ -820,9 +953,14 @@ void AudioService::AudioOutputTask() {
                              static_cast<unsigned long>(max_wait_ms));
                     break;
                 }
+            } else if (need_keepalive) {
+                const auto wake_at =
+                    underrun_muted ? prebuffer_silence_at : prebuffer_fade_at;
+                audio_queue_cv_.wait_until(lock, wake_at);
             } else {
                 audio_queue_cv_.wait(lock);
             }
+            sync_underrun_session();
             prebuffered_pcm_bytes = audio_playback_queue_.empty()
                                          ? 0
                                          : queued_player_pcm_bytes_;
@@ -867,12 +1005,26 @@ void AudioService::AudioOutputTask() {
         }
         audio_output_busy_ = true;
         bool player_output_started = false;
+        bool apply_fade_in = false;
         if (task->type == kAudioTaskTypePlayerToPlaybackQueue) {
             player_output_last_activity_ms_.store(esp_log_timestamp());
             player_output_started = player_output_chunks_.fetch_add(1) == 0;
+            if (task->PlaybackSamples() > 0) {
+                last_player_sample =
+                    task->PlaybackData()[task->PlaybackSamples() - 1];
+            }
+            if (underrun_muted && task->player_output.session_id == underrun_session_id) {
+                apply_fade_in = true;
+                underrun_muted = false;
+            }
         }
         audio_queue_cv_.notify_all();
         lock.unlock();
+
+        if (apply_fade_in) {
+            ApplyUnderrunFadeIn(task->PlaybackData(), task->PlaybackSamples(),
+                                codec_->output_sample_rate());
+        }
 
         if (!codec_->output_enabled()) {
             esp_timer_stop(audio_power_timer_);
@@ -1175,15 +1327,30 @@ bool AudioService::PushPcm(const uint8_t* data, size_t size, int sample_rate,
                 player_resampler_.output_sample_rate() != codec_->output_sample_rate()) {
                 player_resampler_.Configure(sample_rate, codec_->output_sample_rate());
                 player_resampler_input_rate_ = sample_rate;
+                player_resampler_pending_.clear();
             }
-            const int target_size = player_resampler_.GetOutputSamples(input_samples);
+            const auto* raw_samples = reinterpret_cast<const int16_t*>(data);
+            player_resampler_pending_.insert(
+                player_resampler_pending_.end(), raw_samples, raw_samples + input_samples);
+            const size_t alignable_samples = ResampleAlignableSamples(
+                player_resampler_pending_.size(), sample_rate, codec_->output_sample_rate());
+            if (alignable_samples == 0) {
+                return true;
+            }
+            const int target_size = player_resampler_.GetOutputSamples(
+                static_cast<int>(alignable_samples));
             if (target_size <= 0 || !task->AllocatePlayerPcm(target_size)) {
                 ESP_LOGE(TAG, "播放器 PCM 分配失败: samples=%d", target_size);
                 return false;
             }
-            player_resampler_.Process(reinterpret_cast<const int16_t*>(data), input_samples,
+            player_resampler_.Process(player_resampler_pending_.data(),
+                                      static_cast<int>(alignable_samples),
                                       task->player_pcm);
+            player_resampler_pending_.erase(
+                player_resampler_pending_.begin(),
+                player_resampler_pending_.begin() + alignable_samples);
         } else {
+            player_resampler_pending_.clear();
             if (!task->AllocatePlayerPcm(input_samples)) {
                 ESP_LOGE(TAG, "播放器 PCM 分配失败: bytes=%u",
                          static_cast<unsigned>(size));
@@ -2119,6 +2286,7 @@ bool AudioService::ResetPlayerPlaybackState(bool clear_suspended_queue, uint32_t
     if (opus_decoder_) opus_decoder_->ResetState();
     /* 新播放会话以干净的重采样状态开始，避免上一段音频的残留相位 */
     player_resampler_input_rate_ = 0;
+    player_resampler_pending_.clear();
     player_output_chunks_.store(0);
     player_output_last_activity_ms_.store(0);
     player_audio_clock_ms_.store(0);
