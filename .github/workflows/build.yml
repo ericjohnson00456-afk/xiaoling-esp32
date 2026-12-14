@@ -172,11 +172,11 @@ jobs:
           merge-multiple: true
 
       - name: Validate complete firmware set
-        run: python3 scripts/ci.py release-assets downloaded assets
+        run: python3 scripts/ci.py release-assets downloaded "$RUNNER_TEMP/release-assets"
 
       - name: Upload release assets
         uses: svenstaro/upload-release-action@2.11.5
         with:
-          file: assets/*
+          file: ${{ runner.temp }}/release-assets/*.zip
           file_glob: true
           make_latest: false
