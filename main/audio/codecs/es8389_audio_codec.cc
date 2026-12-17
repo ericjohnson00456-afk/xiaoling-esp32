@@ -1,24 +1,31 @@
 #include "es8389_audio_codec.h"
+#include "shell/cmd/kv/kv_user.h"
 
+#include <algorithm>
 #include <esp_log.h>
 
 static const char TAG[] = "Es8389AudioCodec";
 
 Es8389AudioCodec::Es8389AudioCodec(void* i2c_master_handle, i2c_port_t i2c_port, int input_sample_rate, int output_sample_rate,
     gpio_num_t mclk, gpio_num_t bclk, gpio_num_t ws, gpio_num_t dout, gpio_num_t din,
-    gpio_num_t pa_pin, uint8_t es8389_addr, bool use_mclk) {
+    gpio_num_t pa_pin, uint8_t es8389_addr, bool use_mclk, DuplexMode mode, uint8_t port) {
     duplex_ = true; // 是否双工
     input_reference_ = false; // 是否使用参考输入，实现回声消除
-    input_channels_ = 1; // 输入通道数
+    input_channels_ = mode == DuplexMode::DualMic ? 2 : 1;
     input_sample_rate_ = input_sample_rate;
     output_sample_rate_ = output_sample_rate;
     input_gain_ = 40;
     pa_pin_ = pa_pin;
-    CreateDuplexChannels(mclk, bclk, ws, dout, din);
+    CreateDuplexChannels(port, mclk, bclk, ws, dout, din);
+    // Korvo-1 没有独立 MCLK。和 BSP 一样，先让 I2S 送出时钟，再初始化 ES8389。
+    if (input_channels_ == 2) {
+        ESP_ERROR_CHECK(i2s_channel_enable(tx_handle_));
+        ESP_ERROR_CHECK(i2s_channel_enable(rx_handle_));
+    }
 
     // Do initialize of related interface: data_if, ctrl_if and gpio_if
     audio_codec_i2s_cfg_t i2s_cfg = {
-        .port = I2S_NUM_0,
+        .port = port,
         .rx_handle = rx_handle_,
         .tx_handle = tx_handle_,
     };
@@ -43,6 +50,8 @@ Es8389AudioCodec::Es8389AudioCodec(void* i2c_master_handle, i2c_port_t i2c_port,
     es8389_cfg.codec_mode = ESP_CODEC_DEV_WORK_MODE_BOTH;
     es8389_cfg.pa_pin = pa_pin;
     es8389_cfg.use_mclk = use_mclk;
+    // 双麦板需要保留第二路 ADC，不能把右声道替换成 DAC 回采。
+    es8389_cfg.no_dac_ref = mode == DuplexMode::DualMic;
     es8389_cfg.hw_gain.pa_voltage = 5.0;
     es8389_cfg.hw_gain.codec_dac_voltage = 3.3;
     codec_if_ = es8389_codec_new(&es8389_cfg);
@@ -81,14 +90,14 @@ Es8389AudioCodec::~Es8389AudioCodec() {
     audio_codec_delete_data_if(data_if_);
 }
 
-void Es8389AudioCodec::CreateDuplexChannels(gpio_num_t mclk, gpio_num_t bclk, gpio_num_t ws, gpio_num_t dout, gpio_num_t din) {
+void Es8389AudioCodec::CreateDuplexChannels(uint8_t port, gpio_num_t mclk, gpio_num_t bclk, gpio_num_t ws, gpio_num_t dout, gpio_num_t din) {
     assert(input_sample_rate_ == output_sample_rate_);
 
     i2s_chan_config_t chan_cfg = {
-        .id = I2S_NUM_0,
+        .id = port,
         .role = I2S_ROLE_MASTER,
         .dma_desc_num = 6,
-        .dma_frame_num = 240,
+        .dma_frame_num = AUDIO_CODEC_DMA_FRAME_NUM,
         .auto_clear_after_cb = true,
         .auto_clear_before_cb = false,
         .intr_priority = 0,
@@ -135,6 +144,17 @@ void Es8389AudioCodec::CreateDuplexChannels(gpio_num_t mclk, gpio_num_t bclk, gp
     ESP_LOGI(TAG, "Duplex channels created");
 }
 
+void Es8389AudioCodec::Start() {
+    if (input_channels_ == 1) {
+        AudioCodec::Start();
+        return;
+    }
+    output_volume_ = KvUser::GetVolume();
+    EnableOutput(true);
+    EnableInput(true);
+    ESP_LOGI(TAG, "Stereo audio codec started");
+}
+
 void Es8389AudioCodec::SetOutputVolume(int volume) {
     ESP_ERROR_CHECK(esp_codec_dev_set_out_vol(output_dev_, volume));
     AudioCodec::SetOutputVolume(volume);
@@ -148,7 +168,7 @@ void Es8389AudioCodec::EnableInput(bool enable) {
     if (enable) {
         esp_codec_dev_sample_info_t fs = {
             .bits_per_sample = 16,
-            .channel = 1,
+            .channel = static_cast<uint8_t>(input_channels_),
             .channel_mask = 0,
             .sample_rate = (uint32_t)input_sample_rate_,
             .mclk_multiple = 0,
@@ -167,10 +187,10 @@ void Es8389AudioCodec::EnableOutput(bool enable) {
         return;
     }
     if (enable) {
-        // Play 16bit 1 channel
+        // 双工共用 BCLK 和 WS，播放与采集保持相同的 I2S 时隙。
         esp_codec_dev_sample_info_t fs = {
             .bits_per_sample = 16,
-            .channel = 1,
+            .channel = static_cast<uint8_t>(input_channels_),
             .channel_mask = 0,
             .sample_rate = (uint32_t)output_sample_rate_,
             .mclk_multiple = 0,
@@ -181,7 +201,10 @@ void Es8389AudioCodec::EnableOutput(bool enable) {
             gpio_set_level(pa_pin_, 1);
         }
     } else {
-        ESP_ERROR_CHECK(esp_codec_dev_close(output_dev_));
+        // S31 采集依赖 TX 的 BCLK。空闲时只关功放，避免重新配置 TX 中断采集。
+        if (input_channels_ == 1) {
+            ESP_ERROR_CHECK(esp_codec_dev_close(output_dev_));
+        }
         if (pa_pin_ != GPIO_NUM_NC) {
             gpio_set_level(pa_pin_, 0);
         }
@@ -190,15 +213,40 @@ void Es8389AudioCodec::EnableOutput(bool enable) {
 }
 
 int Es8389AudioCodec::Read(int16_t* dest, int samples) {
-    if (input_enabled_) {
-        ESP_ERROR_CHECK_WITHOUT_ABORT(esp_codec_dev_read(input_dev_, (void*)dest, samples * sizeof(int16_t)));
+    if (!input_enabled_) {
+        return 0;
+    }
+    const int result = esp_codec_dev_read(input_dev_, dest, samples * sizeof(int16_t));
+    if (result != ESP_CODEC_DEV_OK) {
+        ESP_ERROR_CHECK_WITHOUT_ABORT(result);
+        return 0;
     }
     return samples;
 }
 
 int Es8389AudioCodec::Write(const int16_t* data, int samples) {
-    if (output_enabled_) {
-        ESP_ERROR_CHECK_WITHOUT_ABORT(esp_codec_dev_write(output_dev_, (void*)data, samples * sizeof(int16_t)));
+    if (!output_enabled_) {
+        return 0;
+    }
+    if (input_channels_ == 1) {
+        const int result = esp_codec_dev_write(output_dev_, const_cast<int16_t*>(data), samples * sizeof(int16_t));
+        ESP_ERROR_CHECK_WITHOUT_ABORT(result);
+        return result == ESP_CODEC_DEV_OK ? samples : 0;
+    }
+
+    // 播放器输出单声道，只在送入双声道硬件时复制。
+    constexpr int kBatch = AUDIO_CODEC_DMA_FRAME_NUM / 2;
+    int16_t stereo[kBatch * 2];
+    for (int pos = 0; pos < samples; pos += kBatch) {
+        const int n = std::min(kBatch, samples - pos);
+        for (int i = 0; i < n; ++i) {
+            stereo[2 * i] = stereo[2 * i + 1] = data[pos + i];
+        }
+        const int result = esp_codec_dev_write(output_dev_, stereo, n * 2 * sizeof(int16_t));
+        if (result != ESP_CODEC_DEV_OK) {
+            ESP_ERROR_CHECK_WITHOUT_ABORT(result);
+            return pos;
+        }
     }
     return samples;
 }

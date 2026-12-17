@@ -208,6 +208,9 @@ choice BOARD_TYPE
     config BOARD_TYPE_XMINI_C3
         bool "Xmini C3"
         depends on IDF_TARGET_ESP32C3
+    config BOARD_TYPE_ESP32_S31_KORVO_1
+        bool "Espressif ESP32-S31-Korvo-1"
+        depends on IDF_TARGET_ESP32S31
     config BOARD_TYPE_ESP32_S3_KORVO_2_V3
         bool "Espressif Korvo2 V3"
         depends on IDF_TARGET_ESP32S3
