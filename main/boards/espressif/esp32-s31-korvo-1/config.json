@@ -1,0 +1,15 @@
+{
+    "manufacturer": "espressif",
+    "type": "esp32-s31-korvo-1",
+    "target": "esp32s31",
+    "builds": [
+        {
+            "name": "esp32-s31-korvo-1",
+            "sdkconfig_append": [
+                "CONFIG_PROV_MODE_BLE=y",
+                "CONFIG_WAKE_WORD_DISABLED=y",
+                "CONFIG_XIAOZHI_ENABLE_HARDWARE_JPEG_ENCODER=n"
+            ]
+        }
+    ]
+}
