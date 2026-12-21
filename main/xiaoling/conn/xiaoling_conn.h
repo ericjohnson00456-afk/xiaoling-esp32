@@ -84,6 +84,7 @@ public:
                              std::string& url);
     // 返回可直接用于普通 HTTP 请求的 Authorization 请求头值。
     std::string GetHttpAuthorization() const;
+    bool ReportDeviceCapabilities();
     bool RequestAlarmTtsUrl(const std::string& text, AlarmTtsCallback callback);
     void CancelAlarmTtsRequest();
     // 按键拍照协议：把 JPEG Base64 放入 start.nlu_properties.custom.image，

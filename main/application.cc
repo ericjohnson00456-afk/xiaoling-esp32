@@ -774,6 +774,11 @@ void Application::InitializeXiaolingConn() {
             Ui::SetChatMessage("system", "");
         }
         board.SetPowerSaveLevel(PowerSaveLevel::PERFORMANCE);
+        Schedule([this]() {
+            if (xiaoling_conn_ != nullptr) {
+                xiaoling_conn_->ReportDeviceCapabilities();
+            }
+        });
         Ui::SetDuplexMode(session_controller_.policy().mode);
         Ui::SetDuplexVisible(true);
         if (xiaoling_conn_->server_sample_rate() != codec->output_sample_rate()) {

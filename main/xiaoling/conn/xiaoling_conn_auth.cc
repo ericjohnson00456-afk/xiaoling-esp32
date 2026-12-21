@@ -5,6 +5,7 @@
 #include "board.h"
 #include "system/system_info.h"
 #include "xiaoling_config.h"
+#include "miniapp/miniapp.h"
 
 #include <cJSON.h>
 #include <esp_log.h>
@@ -389,6 +390,49 @@ std::string XiaolingConn::LoadAccessToken() const {
 
 std::string XiaolingConn::GetHttpAuthorization() const {
     return NormalizeBearerToken(LoadAccessToken());
+}
+
+bool XiaolingConn::ReportDeviceCapabilities() {
+    if (!EnsureAuthenticated()) {
+        ESP_LOGW(TAG, "Skipping device capabilities report because authentication is unavailable");
+        return false;
+    }
+
+    cJSON* capabilities = miniapp_capabilities();
+    if (capabilities == nullptr) {
+        ESP_LOGW(TAG, "Failed to build device capabilities");
+        return false;
+    }
+    char* capabilities_text = cJSON_PrintUnformatted(capabilities);
+    cJSON_Delete(capabilities);
+    if (capabilities_text == nullptr) {
+        ESP_LOGW(TAG, "Failed to serialize device capabilities");
+        return false;
+    }
+    const std::string request_body(capabilities_text);
+    cJSON_free(capabilities_text);
+
+    const std::string url = std::string("https://") + XiaolingConfig::GetHost() +
+                            "/v1/device/capabilities";
+    const std::vector<std::pair<std::string, std::string>> headers = {
+        {"Authorization", NormalizeBearerToken(LoadAccessToken())},
+    };
+    int status_code = 0;
+    std::string response_body;
+    if (!PostJsonForToken(url, request_body, headers, status_code, response_body, 10000)) {
+        ESP_LOGW(TAG, "Device capabilities report failed to send");
+        return false;
+    }
+    if (status_code != 200) {
+        ESP_LOGW(TAG, "Device capabilities report failed: HTTP %d: %s", status_code,
+                 response_body.empty() ? "<empty>" : response_body.c_str());
+        if (status_code == 401) {
+            ClearAuthentication();
+        }
+        return false;
+    }
+    ESP_LOGI(TAG, "Device capabilities reported successfully");
+    return true;
 }
 
 std::string XiaolingConn::NormalizeBearerToken(const std::string& token) {

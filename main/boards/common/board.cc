@@ -1,4 +1,6 @@
 #include "miniapp_board_config.h"
+#include "miniapp/miniapp.h"
+#include <cJSON.h>
 #include "board.h"
 #include "display/display.h"
 #include "display/oled_display.h"
