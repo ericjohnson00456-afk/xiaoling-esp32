@@ -756,6 +756,9 @@ choice BOARD_TYPE
     config BOARD_TYPE_LCDWIKI_ES3C35P
         bool "LCD Wiki ES3C35P (3.5寸 ESP32-S3)"
         depends on IDF_TARGET_ESP32S3
+    config BOARD_TYPE_WK_QUADRUPED_ROBOT
+        bool "WK Quadruped Robot (维控四足机器人)"
+        depends on IDF_TARGET_ESP32S3
     config BOARD_TYPE_WK_ESP32S3_DEV
         bool "维控智能开发板"
         depends on IDF_TARGET_ESP32S3
