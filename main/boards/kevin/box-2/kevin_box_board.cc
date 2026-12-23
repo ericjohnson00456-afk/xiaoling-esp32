@@ -59,7 +59,7 @@ private:
     PowerSaveTimer* power_save_timer_;
 
     void InitializePowerSaveTimer() {
-        power_save_timer_ = new PowerSaveTimer(-1, -1, 600);
+        power_save_timer_ = new PowerSaveTimer(-1, -1, -1);
         power_save_timer_->OnShutdownRequest([this]() {
             pmic_->PowerOff();
         });
