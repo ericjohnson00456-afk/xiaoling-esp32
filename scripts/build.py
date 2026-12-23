@@ -140,7 +140,7 @@ def _idf_command() -> list[str]:
 
 
 def _sdkconfig(path: Path) -> dict[str, str]:
-    return dict(line.split("=", 1) for line in path.read_text().splitlines()
+    return dict(line.split("=", 1) for line in path.read_text(encoding="utf-8").splitlines()
                 if line.startswith("CONFIG_") and "=" in line)
 
 
@@ -152,7 +152,7 @@ def _validate_selection(board: str, variant: dict, build_dir: Path,
     selected = [key for key in _parse_board_config_map() if actual.get(key) == "y"]
     if selected != [symbol] or actual.get("CONFIG_IDF_TARGET", "").strip('"') != config["target"]:
         raise RuntimeError(f"生成配置未选择预期板型/芯片: {board}: {selected}")
-    entries = json.loads((build_dir / "compile_commands.json").read_text())
+    entries = json.loads((build_dir / "compile_commands.json").read_text(encoding="utf-8"))
     board_dir = str((_BOARDS_DIR / board).resolve()) + os.sep
     if not any(str(Path(entry["file"]).resolve()).startswith(board_dir) for entry in entries):
         raise RuntimeError(f"实际编译未包含板级源码: {board}")
@@ -186,7 +186,7 @@ def build_board(board: str, config_filename: str = "config.json", *,
             raise ValueError(f"变体 {variant['name']} 的 build_options 尚未映射到本地接口")
         cache = build_dir / "CMakeCache.txt"
         if cache.exists():
-            text = cache.read_text()
+            text = cache.read_text(encoding="utf-8")
             previous = re.search(r"^IDF_TARGET[^=]*=(.+)$", text, re.M)
             if previous and previous[1] != config["target"]:
                 subprocess.run(_idf_command() + ["-B", str(build_dir), "fullclean"],
@@ -202,11 +202,12 @@ def build_board(board: str, config_filename: str = "config.json", *,
             # Reusing a generated sdkconfig would retain another board's
             # Flash, PSRAM and partition choices because defaults cannot
             # override previously saved values.
-            config_file.write_text("\n".join([f"{symbol}=y", *options]) + "\n")
+            config_file.write_text("\n".join([f"{symbol}=y", *options]) + "\n", encoding="utf-8")
         command = _idf_command() + [
             "-B", str(build_dir), f"-DSDKCONFIG={config_file}",
             f"-DIDF_TARGET={config['target']}", f"-DBOARD_DIR={board}",
-            f"-DBOARD_NAME={variant['name']}", "reconfigure",
+            f"-DBOARD_NAME={variant['name']}",
+            "-DCMAKE_NINJA_FORCE_RESPONSE_FILE=ON", "reconfigure",
         ]
         subprocess.run(command, cwd=ROOT, env=environment, check=True)
         _validate_selection(board, variant, build_dir, config_filename)
