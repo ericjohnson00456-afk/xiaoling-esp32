@@ -16,7 +16,6 @@
 #include <esp_lcd_panel_vendor.h>
 #include <driver/i2c_master.h>
 #include <driver/spi_master.h>
-#include "esp_io_expander_tca9554.h"
 #include "system/settings.h"
 
 #include <esp_lcd_touch_cst9217.h>
@@ -140,7 +139,6 @@ private:
     Button boot_button_;
     CustomLcdDisplay* display_;
     CustomBacklight* backlight_;
-    esp_io_expander_handle_t io_expander = NULL;
     PowerSaveTimer* power_save_timer_;
 
     void InitializePowerSaveTimer() {
@@ -168,14 +166,6 @@ private:
             },
         };
         ESP_ERROR_CHECK(i2c_new_master_bus(&i2c_bus_cfg, &i2c_bus_));
-    }
-
-    void InitializeTca9554(void) {
-        esp_err_t ret = esp_io_expander_new_i2c_tca9554(i2c_bus_, I2C_ADDRESS, &io_expander);
-        if (ret != ESP_OK)
-            ESP_LOGE(TAG, "TCA9554 create returned error");
-        ret = esp_io_expander_set_dir(io_expander, IO_EXPANDER_PIN_NUM_4, IO_EXPANDER_INPUT);
-        ESP_ERROR_CHECK(ret);
     }
 
     void InitializeAxp2101() {
@@ -302,7 +292,6 @@ public:
     WaveshareEsp32s3TouchAMOLED1inch75() : boot_button_(BOOT_BUTTON_GPIO) {
         InitializePowerSaveTimer();
         InitializeCodecI2c();
-        InitializeTca9554();
         InitializeAxp2101();
         InitializeSpi();
         InitializeSH8601Display();
