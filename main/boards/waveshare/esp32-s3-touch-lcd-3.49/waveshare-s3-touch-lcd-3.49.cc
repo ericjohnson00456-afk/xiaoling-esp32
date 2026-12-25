@@ -15,7 +15,7 @@
 #include <esp_lcd_panel_ops.h>
 
 #include <esp_timer.h>
-#include "esp_io_expander_tca9554.h"
+#include "tca9554.h"
 
 #include "esp_lcd_axs15231b.h"
 
@@ -36,7 +36,7 @@ private:
     Button boot_button_;
     Button pwr_button_;
     i2c_master_bus_handle_t i2c_bus_;
-    esp_io_expander_handle_t io_expander = NULL;
+    Tca9554 expander_;
     LcdDisplay* display_;
     i2c_master_dev_handle_t disp_touch_dev_handle = NULL;
     lv_indev_t *touch_indev = NULL;    //touch
@@ -59,15 +59,13 @@ private:
         ESP_ERROR_CHECK(i2c_new_master_bus(&i2c_bus_cfg, &i2c_bus_));
     }
     
-    void InitializeTca9554(void) {
-        esp_err_t ret = esp_io_expander_new_i2c_tca9554(i2c_bus_, ESP_IO_EXPANDER_I2C_TCA9554_ADDRESS_000, &io_expander);
-        if(ret != ESP_OK)
-        ESP_LOGE(TAG, "TCA9554 create returned error");        
-        ret = esp_io_expander_set_dir(io_expander, IO_EXPANDER_PIN_NUM_7 | IO_EXPANDER_PIN_NUM_6, IO_EXPANDER_OUTPUT);         
-        ESP_ERROR_CHECK(ret);
+    bool InitializeTca9554() {
+        constexpr uint32_t pins = IO_EXPANDER_PIN_NUM_7 | IO_EXPANDER_PIN_NUM_6;
+        if (!expander_.Initialize(i2c_bus_, ESP_IO_EXPANDER_I2C_TCA9554_ADDRESS_000) || !expander_.SetOutputs(pins)) {
+            return false;
+        }
         vTaskDelay(pdMS_TO_TICKS(100));
-        ret = esp_io_expander_set_level(io_expander, IO_EXPANDER_PIN_NUM_7 | IO_EXPANDER_PIN_NUM_6, 1);
-        ESP_ERROR_CHECK(ret);
+        return expander_.SetLevel(pins, true);
     }
 
     void InitializeSpi() {
@@ -130,7 +128,7 @@ private:
                                     DISPLAY_WIDTH, DISPLAY_HEIGHT, DISPLAY_OFFSET_X, DISPLAY_OFFSET_Y, DISPLAY_MIRROR_X, DISPLAY_MIRROR_Y, DISPLAY_SWAP_XY);
     }
 
-    void InitializeButtons() {
+    void InitializeButtons(bool power_control) {
         boot_button_.OnClick([this]() {
             auto& app = Application::GetInstance();
             if (app.GetDeviceState() == kDeviceStateStarting) {
@@ -140,10 +138,14 @@ private:
             app.ToggleChatState();
         });
 
+        if (!power_control) {
+            ESP_LOGW(TAG, "TCA9554 unavailable, power button control disabled");
+            return;
+        }
         pwr_button_.OnLongPress([this]() {
             if(is_PwrControlEn) {
                 is_PwrControlEn = false;
-                esp_io_expander_set_level(io_expander, IO_EXPANDER_PIN_NUM_6, 0);
+                expander_.SetLevel(IO_EXPANDER_PIN_NUM_6, false);
             }
         });
 
@@ -213,10 +215,10 @@ public:
         boot_button_(BOOT_BUTTON_GPIO),
         pwr_button_(PWR_BUTTON_GPIO) {
         InitializeI2c();
-        InitializeTca9554();
+        const bool power_control = InitializeTca9554();
         InitializeSpi();
         InitializeLcdDisplay();
-        InitializeButtons();
+        InitializeButtons(power_control);
         InitializeTouch();
         GetPwrCurrentState();
         GetBacklight()->RestoreBrightness();
