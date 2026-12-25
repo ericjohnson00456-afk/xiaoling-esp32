@@ -16,7 +16,7 @@
 #include <esp_lcd_panel_vendor.h>
 #include <driver/i2c_master.h>
 #include <driver/spi_master.h>
-#include "esp_io_expander_tca9554.h"
+#include "tca9554.h"
 #include "system/settings.h"
 
 #include <esp_lcd_touch_gt911.h>
@@ -107,8 +107,8 @@ private:
     i2c_master_bus_handle_t i2c_bus_;
     Pmic* pmic_ = nullptr;
     Button boot_button_;
-    LcdDisplay* display_;
-    esp_io_expander_handle_t io_expander = NULL;
+    LcdDisplay* display_ = nullptr;
+    Tca9554 expander_;
     PowerSaveTimer* power_save_timer_;
 
     uint32_t key_press_start;
@@ -144,17 +144,24 @@ private:
         ESP_ERROR_CHECK(i2c_new_master_bus(&i2c_bus_cfg, &i2c_bus_));
     }
 
-    void InitializeTca9554(void) {
-        esp_io_expander_new_i2c_tca9554(i2c_bus_, I2C_ADDRESS, &io_expander);
-        esp_io_expander_set_dir(io_expander, IO_EXPANDER_PIN_NUM_3|IO_EXPANDER_PIN_NUM_5 | IO_EXPANDER_PIN_NUM_6 , IO_EXPANDER_OUTPUT);
-        esp_io_expander_set_level(io_expander, IO_EXPANDER_PIN_NUM_3, 1);
-        esp_io_expander_set_level(io_expander, IO_EXPANDER_PIN_NUM_6, 0);
+    bool InitializeTca9554() {
+        constexpr uint32_t outputs = IO_EXPANDER_PIN_NUM_3 | IO_EXPANDER_PIN_NUM_5 | IO_EXPANDER_PIN_NUM_6;
+        if (!expander_.Initialize(i2c_bus_, I2C_ADDRESS) ||
+            !expander_.SetOutputs(outputs) ||
+            !expander_.SetLevel(IO_EXPANDER_PIN_NUM_3, true) ||
+            !expander_.SetLevel(IO_EXPANDER_PIN_NUM_6, false)) {
+            return false;
+        }
         vTaskDelay(pdMS_TO_TICKS(200));
-        esp_io_expander_set_level(io_expander, IO_EXPANDER_PIN_NUM_5, 0);
+        if (!expander_.SetLevel(IO_EXPANDER_PIN_NUM_5, false)) {
+            return false;
+        }
         vTaskDelay(pdMS_TO_TICKS(200));
-        esp_io_expander_set_level(io_expander, IO_EXPANDER_PIN_NUM_5, 1);
+        if (!expander_.SetLevel(IO_EXPANDER_PIN_NUM_5, true)) {
+            return false;
+        }
         vTaskDelay(pdMS_TO_TICKS(200));
-        esp_io_expander_set_dir(io_expander, IO_EXPANDER_PIN_NUM_4|IO_EXPANDER_PIN_NUM_6, IO_EXPANDER_INPUT);
+        return expander_.SetInputs(IO_EXPANDER_PIN_NUM_4 | IO_EXPANDER_PIN_NUM_6);
     }
     void InitializeAxp2101() {
         ESP_LOGI(TAG, "Init AXP2101");
@@ -171,7 +178,7 @@ private:
             .scl_expander_pin = BSP_LCD_IO_SPI_SCL,
             .sda_io_type = IO_TYPE_EXPANDER,
             .sda_expander_pin = BSP_LCD_IO_SPI_SDA,
-            .io_expander = io_expander,
+            .io_expander = expander_.handle(),
         };
         esp_lcd_panel_io_3wire_spi_config_t io_config = ST7701_PANEL_IO_3WIRE_SPI_CONFIG(line_config, 0);
         ESP_ERROR_CHECK(esp_lcd_new_panel_io_3wire_spi(&io_config, &panel_io));
@@ -309,10 +316,10 @@ private:
             });
     }
     void CheckKeyState() {
-        if (!io_expander) return;
+        if (!expander_.handle()) return;
 
         uint32_t current_level;
-        esp_err_t ret = esp_io_expander_get_level(io_expander, IO_EXPANDER_PIN_NUM_4, &current_level);
+        esp_err_t ret = esp_io_expander_get_level(expander_.handle(), IO_EXPANDER_PIN_NUM_4, &current_level);
         if (ret != ESP_OK) {
             ESP_LOGE(TAG, "Failed to read IO_EXPANDER_PIN_NUM_4 level");
             return;
@@ -379,14 +386,20 @@ public:
     WaveshareEsp32s3TouchLCD4b() : boot_button_(BOOT_BUTTON_GPIO) {
         InitializePowerSaveTimer();
         InitializeCodecI2c();
-        InitializeTca9554();
+        const bool display_ready = InitializeTca9554();
         InitializeAxp2101();
-        InitializeRGB();
-        InitializeTouch();
+        if (display_ready) {
+            InitializeRGB();
+            InitializeTouch();
+        } else {
+            ESP_LOGE(TAG, "TCA9554 unavailable, display disabled");
+        }
         InitializeButtons();
         InitializeTools();
-        InitializeKeyMonitor();  // 启动按键监听
-        GetBacklight()->SetBrightness(100);
+        if (display_ready) {
+            InitializeKeyMonitor();
+            GetBacklight()->SetBrightness(100);
+        }
     }
 
     virtual AudioCodec* GetAudioCodec() override {
@@ -407,7 +420,7 @@ public:
     }
 
     virtual Display* GetDisplay() override {
-        return display_;
+        return display_ ? display_ : Board::GetDisplay();
     }
 
     virtual Backlight* GetBacklight() override {

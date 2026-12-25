@@ -16,7 +16,7 @@
 #include <esp_lcd_panel_vendor.h>
 #include <driver/i2c_master.h>
 #include <driver/spi_master.h>
-#include "esp_io_expander_tca9554.h"
+#include "tca9554.h"
 #include "system/settings.h"
 
 #include <esp_lcd_touch_ft5x06.h>
@@ -113,20 +113,24 @@ private:
     i2c_master_bus_handle_t codec_i2c_bus_;
     Pmic* pmic_ = nullptr;
     Button boot_button_;
-    CustomLcdDisplay* display_;
-    CustomBacklight* backlight_;
-    esp_io_expander_handle_t io_expander = NULL;
+    CustomLcdDisplay* display_ = nullptr;
+    CustomBacklight* backlight_ = nullptr;
+    Tca9554 expander_;
     PowerSaveTimer* power_save_timer_;
 
     void InitializePowerSaveTimer() {
         power_save_timer_ = new PowerSaveTimer(-1, 60, -1);
         power_save_timer_->OnEnterSleepMode([this]() {
             GetDisplay()->SetPowerSaveMode(true);
-            GetBacklight()->SetBrightness(20);
+            if (backlight_) {
+                backlight_->SetBrightness(20);
+            }
         });
         power_save_timer_->OnExitSleepMode([this]() {
             GetDisplay()->SetPowerSaveMode(false);
-            GetBacklight()->RestoreBrightness();
+            if (backlight_) {
+                backlight_->RestoreBrightness();
+            }
         });
         power_save_timer_->OnShutdownRequest([this]() {
             pmic_->PowerOff();
@@ -151,21 +155,11 @@ private:
         ESP_ERROR_CHECK(i2c_new_master_bus(&i2c_bus_cfg, &codec_i2c_bus_));
     }
 
-    void InitializeTca9554(void) {
-        esp_err_t ret = esp_io_expander_new_i2c_tca9554(codec_i2c_bus_, I2C_ADDRESS, &io_expander);
-        if(ret != ESP_OK)
-            ESP_LOGE(TAG, "TCA9554 create returned error");
-        ret = esp_io_expander_set_dir(io_expander, IO_EXPANDER_PIN_NUM_0 | IO_EXPANDER_PIN_NUM_1 |IO_EXPANDER_PIN_NUM_2, IO_EXPANDER_OUTPUT);
-        ret |= esp_io_expander_set_dir(io_expander, IO_EXPANDER_PIN_NUM_4, IO_EXPANDER_INPUT);
-        ESP_ERROR_CHECK(ret);
-        ret = esp_io_expander_set_level(io_expander, IO_EXPANDER_PIN_NUM_0 | IO_EXPANDER_PIN_NUM_1|IO_EXPANDER_PIN_NUM_2, 1);
-        ESP_ERROR_CHECK(ret);
-        vTaskDelay(pdMS_TO_TICKS(100));
-        ret = esp_io_expander_set_level(io_expander, IO_EXPANDER_PIN_NUM_0 | IO_EXPANDER_PIN_NUM_1|IO_EXPANDER_PIN_NUM_2, 0);
-        ESP_ERROR_CHECK(ret);
-        vTaskDelay(pdMS_TO_TICKS(300));
-        ret = esp_io_expander_set_level(io_expander, IO_EXPANDER_PIN_NUM_0 | IO_EXPANDER_PIN_NUM_1|IO_EXPANDER_PIN_NUM_2, 1);
-        ESP_ERROR_CHECK(ret);
+    bool InitializeTca9554() {
+        constexpr uint32_t reset = IO_EXPANDER_PIN_NUM_0 | IO_EXPANDER_PIN_NUM_1 | IO_EXPANDER_PIN_NUM_2;
+        return expander_.Initialize(codec_i2c_bus_, I2C_ADDRESS) &&
+               expander_.SetOutputs(reset) && expander_.SetInputs(IO_EXPANDER_PIN_NUM_4) &&
+               expander_.ResetPins(reset, 100, 300);
     }
 
     void InitializeAxp2101() {
@@ -285,11 +279,15 @@ public:
         boot_button_(BOOT_BUTTON_GPIO) {
         InitializePowerSaveTimer();
         InitializeCodecI2c();
-        InitializeTca9554();
+        const bool display_ready = InitializeTca9554();
         InitializeAxp2101();
-        InitializeSpi();
-        InitializeSH8601Display();
-        InitializeTouch();
+        if (display_ready) {
+            InitializeSpi();
+            InitializeSH8601Display();
+            InitializeTouch();
+        } else {
+            ESP_LOGE(TAG, "TCA9554 unavailable, display disabled");
+        }
         InitializeButtons();
         InitializeTools();
     }
@@ -302,7 +300,7 @@ public:
     }
 
     virtual Display* GetDisplay() override {
-        return display_;
+        return display_ ? display_ : Board::GetDisplay();
     }
 
     virtual Backlight* GetBacklight() override {

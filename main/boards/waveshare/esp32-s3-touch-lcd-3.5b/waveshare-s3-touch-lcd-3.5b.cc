@@ -15,7 +15,7 @@
 #include <esp_lcd_panel_ops.h>
 
 #include <esp_timer.h>
-#include "esp_io_expander_tca9554.h"
+#include "tca9554.h"
 
 #include "axp2101.h"
 #include "power_save_timer.h"
@@ -105,8 +105,8 @@ private:
     Button boot_button_;
     Pmic* pmic_ = nullptr;
     i2c_master_bus_handle_t i2c_bus_;
-    esp_io_expander_handle_t io_expander = NULL;
-    LcdDisplay* display_;
+    Tca9554 expander_;
+    LcdDisplay* display_ = nullptr;
     PowerSaveTimer* power_save_timer_;
     Esp32Camera* camera_;
 
@@ -143,19 +143,18 @@ private:
         ESP_ERROR_CHECK(i2c_new_master_bus(&i2c_bus_cfg, &i2c_bus_));
     }
     
-    void InitializeTca9554(void)
-    {
-        esp_err_t ret = esp_io_expander_new_i2c_tca9554(i2c_bus_, ESP_IO_EXPANDER_I2C_TCA9554_ADDRESS_000, &io_expander);
-        if(ret != ESP_OK)
-        ESP_LOGE(TAG, "TCA9554 create returned error");        
-        ret = esp_io_expander_set_dir(io_expander, IO_EXPANDER_PIN_NUM_0 | IO_EXPANDER_PIN_NUM_1, IO_EXPANDER_OUTPUT);         
-        ESP_ERROR_CHECK(ret);
+    bool InitializeTca9554() {
+        constexpr uint32_t pins = IO_EXPANDER_PIN_NUM_0 | IO_EXPANDER_PIN_NUM_1;
+        if (!expander_.Initialize(i2c_bus_, ESP_IO_EXPANDER_I2C_TCA9554_ADDRESS_000) ||
+            !expander_.SetOutputs(pins)) {
+            return false;
+        }
         vTaskDelay(pdMS_TO_TICKS(100));
-        ret = esp_io_expander_set_level(io_expander, IO_EXPANDER_PIN_NUM_0 | IO_EXPANDER_PIN_NUM_1, 0);
-        ESP_ERROR_CHECK(ret);
+        if (!expander_.SetLevel(pins, false)) {
+            return false;
+        }
         vTaskDelay(pdMS_TO_TICKS(100));
-        ret = esp_io_expander_set_level(io_expander, IO_EXPANDER_PIN_NUM_1, 1);
-        ESP_ERROR_CHECK(ret);
+        return expander_.SetLevel(IO_EXPANDER_PIN_NUM_1, true);
     }
 
     void InitializeAxp2101() {
@@ -303,20 +302,26 @@ public:
         boot_button_(BOOT_BUTTON_GPIO) {
         
         InitializeI2c();
-        InitializeTca9554();
+        const bool display_ready = InitializeTca9554();
 
         InitializeAxp2101();
 #if PMIC_ENABLE  
         InitializePowerSaveTimer();
 #endif
-        InitializeSpi();
-        InitializeLcdDisplay();
-#if TOUCH_ENABLE  
-        InitializeTouch();
+        if (display_ready) {
+            InitializeSpi();
+            InitializeLcdDisplay();
+#if TOUCH_ENABLE
+            InitializeTouch();
 #endif
+        } else {
+            ESP_LOGE(TAG, "TCA9554 unavailable, display disabled");
+        }
         InitializeButtons();
         InitializeCamera();
-        GetBacklight()->RestoreBrightness();
+        if (display_ready) {
+            GetBacklight()->RestoreBrightness();
+        }
     }
 
     virtual AudioCodec* GetAudioCodec() override {
@@ -327,7 +332,7 @@ public:
     }
 
     virtual Display* GetDisplay() override {
-        return display_;
+        return display_ ? display_ : Board::GetDisplay();
     }
     
     virtual Backlight* GetBacklight() override {

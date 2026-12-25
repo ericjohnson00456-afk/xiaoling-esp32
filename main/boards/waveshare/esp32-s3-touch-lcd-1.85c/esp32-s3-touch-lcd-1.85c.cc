@@ -14,7 +14,7 @@
 #include <esp_lcd_panel_ops.h>
 #include <esp_lcd_st77916.h>
 #include <esp_timer.h>
-#include "esp_io_expander_tca9554.h"
+#include "tca9554.h"
 
 #define TAG "waveshare_lcd_1_85c"
 
@@ -214,8 +214,8 @@ class CustomBoard : public WifiBoard {
 private:
     Button boot_button_;
     i2c_master_bus_handle_t i2c_bus_;
-    esp_io_expander_handle_t io_expander = NULL;
-    LcdDisplay* display_;
+    Tca9554 expander_;
+    LcdDisplay* display_ = nullptr;
 
     void InitializeI2c() {
         // Initialize I2C peripheral
@@ -228,30 +228,10 @@ private:
         ESP_ERROR_CHECK(i2c_new_master_bus(&i2c_bus_cfg, &i2c_bus_));
     }
     
-    void InitializeTca9554(void)
-    {
-        esp_err_t ret = esp_io_expander_new_i2c_tca9554(i2c_bus_, I2C_ADDRESS, &io_expander);
-        if(ret != ESP_OK)
-            ESP_LOGE(TAG, "TCA9554 create returned error");        
-
-        // uint32_t input_level_mask = 0;
-        // ret = esp_io_expander_set_dir(io_expander, IO_EXPANDER_PIN_NUM_0 | IO_EXPANDER_PIN_NUM_1, IO_EXPANDER_INPUT);               // 设置引脚 EXIO0 和 EXIO1 模式为输入 
-        // ret = esp_io_expander_get_level(io_expander, IO_EXPANDER_PIN_NUM_0 | IO_EXPANDER_PIN_NUM_1, &input_level_mask);             // 获取引脚 EXIO0 和 EXIO1 的电平状态,存放在 input_level_mask 中
-
-        // ret = esp_io_expander_set_dir(io_expander, IO_EXPANDER_PIN_NUM_2 | IO_EXPANDER_PIN_NUM_3, IO_EXPANDER_OUTPUT);              // 设置引脚 EXIO2 和 EXIO3 模式为输出
-        // ret = esp_io_expander_set_level(io_expander, IO_EXPANDER_PIN_NUM_2 | IO_EXPANDER_PIN_NUM_3, 1);                             // 将引脚电平设置为 1
-        // ret = esp_io_expander_print_state(io_expander);                                                                             // 打印引脚状态
-
-        ret = esp_io_expander_set_dir(io_expander, IO_EXPANDER_PIN_NUM_0 | IO_EXPANDER_PIN_NUM_1, IO_EXPANDER_OUTPUT);                 // 设置引脚 EXIO0 和 EXIO1 模式为输出
-        ESP_ERROR_CHECK(ret);
-        ret = esp_io_expander_set_level(io_expander, IO_EXPANDER_PIN_NUM_0 | IO_EXPANDER_PIN_NUM_1, 1);                                // 复位 LCD 与 TouchPad
-        ESP_ERROR_CHECK(ret);
-        vTaskDelay(pdMS_TO_TICKS(300));
-        ret = esp_io_expander_set_level(io_expander, IO_EXPANDER_PIN_NUM_0 | IO_EXPANDER_PIN_NUM_1, 0);                                // 复位 LCD 与 TouchPad
-        ESP_ERROR_CHECK(ret);
-        vTaskDelay(pdMS_TO_TICKS(300));
-        ret = esp_io_expander_set_level(io_expander, IO_EXPANDER_PIN_NUM_0 | IO_EXPANDER_PIN_NUM_1, 1);                                // 复位 LCD 与 TouchPad
-        ESP_ERROR_CHECK(ret);
+    bool InitializeTca9554() {
+        constexpr uint32_t reset = IO_EXPANDER_PIN_NUM_0 | IO_EXPANDER_PIN_NUM_1;
+        return expander_.Initialize(i2c_bus_, I2C_ADDRESS) &&
+               expander_.SetOutputs(reset) && expander_.ResetPins(reset, 300, 300);
     }
 
     void InitializeSpi() {
@@ -369,11 +349,17 @@ public:
     CustomBoard() :
         boot_button_(BOOT_BUTTON_GPIO) {
         InitializeI2c();
-        InitializeTca9554();
-        InitializeSpi();
-        Initializest77916Display();
+        const bool display_ready = InitializeTca9554();
+        if (display_ready) {
+            InitializeSpi();
+            Initializest77916Display();
+        } else {
+            ESP_LOGE(TAG, "TCA9554 unavailable, display disabled");
+        }
         InitializeButtons();
-        GetBacklight()->RestoreBrightness();
+        if (display_ready) {
+            GetBacklight()->RestoreBrightness();
+        }
     }
 
     virtual AudioCodec* GetAudioCodec() override {
@@ -384,7 +370,7 @@ public:
     }
 
     virtual Display* GetDisplay() override {
-        return display_;
+        return display_ ? display_ : Board::GetDisplay();
     }
     
     virtual Backlight* GetBacklight() override {

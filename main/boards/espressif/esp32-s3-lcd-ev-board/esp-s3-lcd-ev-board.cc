@@ -16,7 +16,7 @@
 #include <esp_lcd_panel_ops.h>
 #include <esp_lcd_panel_io_additions.h>
 
-#include "esp_io_expander_tca9554.h"
+#include "tca9554.h"
 
 #define TAG "ESP_S3_LCD_EV_Board"
 
@@ -24,11 +24,11 @@ class ESP_S3_LCD_EV_Board : public WifiBoard {
 private:
     i2c_master_bus_handle_t codec_i2c_bus_;
     Button boot_button_;
-    LcdDisplay* display_;
+    LcdDisplay* display_ = nullptr;
     Esp32Camera* camera_;
 
     //add support ev board lcd
-    esp_io_expander_handle_t expander = NULL;
+    Tca9554 expander_;
 
     void InitializeRGB_GC9503V_Display() {
         ESP_LOGI(TAG, "Init GC9503V");
@@ -53,7 +53,7 @@ private:
             .scl_expander_pin = GC9503V_LCD_IO_SPI_SCL_1,
             .sda_io_type = IO_TYPE_EXPANDER,
             .sda_expander_pin = GC9503V_LCD_IO_SPI_SDO_1,
-            .io_expander = expander,
+            .io_expander = expander_.handle(),
         };
 
         esp_lcd_panel_io_3wire_spi_config_t io_config = GC9503_PANEL_IO_3WIRE_SPI_CONFIG(line_config, 0);
@@ -142,14 +142,12 @@ private:
             },
         };
         ESP_ERROR_CHECK(i2c_new_master_bus(&i2c_bus_cfg, &codec_i2c_bus_));
+    }
 
-         //add support ev board lcd amp
-        //初始化扩展io口
-        esp_io_expander_new_i2c_tca9554(codec_i2c_bus_, 0x20, &expander);
-        /* Setup power amplifier pin, set default to enable */
-        esp_io_expander_set_dir(expander, BSP_POWER_AMP_IO, IO_EXPANDER_OUTPUT);
-        esp_io_expander_set_level(expander, BSP_POWER_AMP_IO, true);
-
+    bool InitializeTca9554() {
+        return expander_.Initialize(codec_i2c_bus_, 0x20) &&
+               expander_.SetOutputs(BSP_POWER_AMP_IO) &&
+               expander_.SetLevel(BSP_POWER_AMP_IO, true);
     }
 
     void InitializeButtons() {
@@ -196,8 +194,13 @@ private:
 public:
     ESP_S3_LCD_EV_Board() : boot_button_(BOOT_BUTTON_GPIO) {
         InitializeCodecI2c();
+        const bool display_ready = InitializeTca9554();
         InitializeButtons();
-        InitializeRGB_GC9503V_Display();
+        if (display_ready) {
+            InitializeRGB_GC9503V_Display();
+        } else {
+            ESP_LOGE(TAG, "TCA9554 unavailable, display and power amplifier disabled");
+        }
 #ifdef CONFIG_ESP_VIDEO_ENABLE_USB_UVC_VIDEO_DEVICE
         InitializeCamera();
 #endif // CONFIG_ESP_VIDEO_ENABLE_USB_UVC_VIDEO_DEVICE
@@ -221,7 +224,7 @@ public:
     }
 
     virtual Display* GetDisplay() override {
-        return display_;
+        return display_ ? display_ : Board::GetDisplay();
     }
     
     //添加彩灯显示状态，如果亮度太暗可以去更改默认亮度值 DEFAULT_BRIGHTNESS 在led的sigle_led.cc中

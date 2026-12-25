@@ -9,7 +9,7 @@
 
 #include <esp_log.h>
 #include <esp_lcd_panel_vendor.h>
-#include <esp_io_expander_tca9554.h>
+#include "tca9554.h"
 #include <esp_lcd_ili9341.h>
 #include <driver/i2c_master.h>
 #include <driver/spi_common.h>
@@ -57,8 +57,8 @@ private:
     adc_oneshot_unit_handle_t bsp_adc_handle = NULL;
 #endif
     i2c_master_bus_handle_t i2c_bus_;
-    LcdDisplay* display_;
-    esp_io_expander_handle_t io_expander_ = NULL;
+    LcdDisplay* display_ = nullptr;
+    Tca9554 expander_;
     Esp32Camera* camera_;
     PowerSaveTimer* power_save_timer_;
     PowerManager* power_manager_;
@@ -117,36 +117,14 @@ private:
         }
     }
 
-    void InitializeTca9554() {
-        esp_err_t ret = esp_io_expander_new_i2c_tca9554(i2c_bus_, ESP_IO_EXPANDER_I2C_TCA9554_ADDRESS_000, &io_expander_);
-        if(ret != ESP_OK) {
-            ret = esp_io_expander_new_i2c_tca9554(i2c_bus_, ESP_IO_EXPANDER_I2C_TCA9554A_ADDRESS_000, &io_expander_);
-            if(ret != ESP_OK) {
-                ESP_LOGE(TAG, "TCA9554 create returned error");  
-                return;
-            }
+    bool InitializeTca9554() {
+        if (!expander_.Initialize(i2c_bus_, ESP_IO_EXPANDER_I2C_TCA9554_ADDRESS_000) &&
+            !expander_.Initialize(i2c_bus_, ESP_IO_EXPANDER_I2C_TCA9554A_ADDRESS_000)) {
+            return false;
         }
-        // 配置IO0-IO3为输出模式
-        ESP_ERROR_CHECK(esp_io_expander_set_dir(io_expander_, 
-            IO_EXPANDER_PIN_NUM_0 | IO_EXPANDER_PIN_NUM_1 | 
-            IO_EXPANDER_PIN_NUM_2 | IO_EXPANDER_PIN_NUM_3, 
-            IO_EXPANDER_OUTPUT));
-
-        // 复位LCD和TouchPad
-        ESP_ERROR_CHECK(esp_io_expander_set_level(io_expander_,
-            IO_EXPANDER_PIN_NUM_0 | IO_EXPANDER_PIN_NUM_1 | IO_EXPANDER_PIN_NUM_2, 1));
-        vTaskDelay(pdMS_TO_TICKS(300));
-        ESP_ERROR_CHECK(esp_io_expander_set_level(io_expander_,
-            IO_EXPANDER_PIN_NUM_0 | IO_EXPANDER_PIN_NUM_1 | IO_EXPANDER_PIN_NUM_2, 0));
-        vTaskDelay(pdMS_TO_TICKS(300));
-        ESP_ERROR_CHECK(esp_io_expander_set_level(io_expander_,
-            IO_EXPANDER_PIN_NUM_0 | IO_EXPANDER_PIN_NUM_1 | IO_EXPANDER_PIN_NUM_2, 1));
-    }
-
-    void EnableLcdCs() {
-        if(io_expander_ != NULL) {
-            esp_io_expander_set_level(io_expander_, IO_EXPANDER_PIN_NUM_3, 0);// 置低 LCD CS
-        }
+        constexpr uint32_t reset = IO_EXPANDER_PIN_NUM_0 | IO_EXPANDER_PIN_NUM_1 | IO_EXPANDER_PIN_NUM_2;
+        return expander_.SetOutputs(reset | IO_EXPANDER_PIN_NUM_3) &&
+               expander_.ResetPins(reset, 300, 300);
     }
 
     void InitializeSpi() {
@@ -311,7 +289,11 @@ private:
         ESP_ERROR_CHECK(esp_lcd_new_panel_ili9341(panel_io, &panel_config, &panel));
         
         ESP_ERROR_CHECK(esp_lcd_panel_reset(panel));
-        EnableLcdCs();
+        if (!expander_.SetLevel(IO_EXPANDER_PIN_NUM_3, false)) {
+            esp_lcd_panel_del(panel);
+            esp_lcd_panel_io_del(panel_io);
+            return;
+        }
         ESP_ERROR_CHECK(esp_lcd_panel_init(panel));
         ESP_ERROR_CHECK(esp_lcd_panel_swap_xy(panel, DISPLAY_SWAP_XY));
         ESP_ERROR_CHECK(esp_lcd_panel_mirror(panel, DISPLAY_MIRROR_X, DISPLAY_MIRROR_Y));
@@ -344,7 +326,11 @@ private:
         panel_config.bits_per_pixel = 16;
         ESP_ERROR_CHECK(esp_lcd_new_panel_st7789(panel_io, &panel_config, &panel));
         ESP_ERROR_CHECK(esp_lcd_panel_reset(panel));
-        EnableLcdCs();
+        if (!expander_.SetLevel(IO_EXPANDER_PIN_NUM_3, false)) {
+            esp_lcd_panel_del(panel);
+            esp_lcd_panel_io_del(panel_io);
+            return;
+        }
         ESP_ERROR_CHECK(esp_lcd_panel_init(panel));
         ESP_ERROR_CHECK(esp_lcd_panel_swap_xy(panel, DISPLAY_SWAP_XY));
         ESP_ERROR_CHECK(esp_lcd_panel_mirror(panel, DISPLAY_MIRROR_X, DISPLAY_MIRROR_Y));
@@ -400,11 +386,15 @@ public:
         InitializePowerSaveTimer();
         InitializeI2c();
         I2cDetect();
-        InitializeTca9554();
+        const bool display_ready = InitializeTca9554();
         InitializeCamera();
-        InitializeSpi();
         InitializeButtons();  // 先初始化按钮（创建ADC1句柄）
         InitializePowerManager();  // 后初始化PowerManager（复用ADC1句柄）
+        if (!display_ready) {
+            ESP_LOGE(TAG, "TCA9554 unavailable, display disabled");
+            return;
+        }
+        InitializeSpi();
         #ifdef LCD_TYPE_ILI9341_SERIAL
         InitializeIli9341Display(); 
         #else
@@ -430,7 +420,7 @@ public:
     }
 
     virtual Display *GetDisplay() override {
-        return display_;
+        return display_ ? display_ : Board::GetDisplay();
     }
     virtual Camera* GetCamera() override {
         return camera_;
