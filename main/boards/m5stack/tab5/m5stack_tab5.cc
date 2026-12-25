@@ -61,14 +61,25 @@ class Pi4ioe1 : public I2cDevice {
 public:
     Pi4ioe1(i2c_master_bus_handle_t i2c_bus, uint8_t addr) : I2cDevice(i2c_bus, addr) {
         WriteReg(PI4IO_REG_CHIP_RESET, 0xFF);
-        uint8_t data = ReadReg(PI4IO_REG_CHIP_RESET);
-        WriteReg(PI4IO_REG_IO_DIR, 0b01111111);      // 0: input 1: output
+        ReadReg(PI4IO_REG_CHIP_RESET);
+        WriteReg(PI4IO_REG_IO_DIR, 0b01101111);      // P4 LCD_RST 初始为输入
         WriteReg(PI4IO_REG_OUT_H_IM, 0b00000000);    // 使用到的引脚关闭 High-Impedance
         WriteReg(PI4IO_REG_PULL_SEL, 0b01111111);    // pull up/down select, 0 down, 1 up
         WriteReg(PI4IO_REG_PULL_EN, 0b01111111);     // pull up/down enable, 0 disable, 1 enable
         WriteReg(PI4IO_REG_IN_DEF_STA, 0b10000000);  // P1, P7 默认高电平
         WriteReg(PI4IO_REG_INT_MASK, 0b01111111);    // P7 中断使能 0 enable, 1 disable
-        WriteReg(PI4IO_REG_OUT_SET, 0b01110110);     // Output Port Register P1(SPK_EN), P2(EXT5V_EN), P4(LCD_RST), P5(TP_RST), P6(CAM)RST 输出高电平
+        WriteReg(PI4IO_REG_OUT_SET, 0b01100110);     // P4 输出锁存为低，释放复位时由上拉提供高电平
+    }
+
+    void SetLcdReset(bool asserted) {
+        // ST7121/ST7123 的 LCD_RST 不能主动驱动高电平，否则会干扰 I2C。
+        uint8_t direction = ReadReg(PI4IO_REG_IO_DIR);
+        if (asserted) {
+            setbit(direction, 4);
+        } else {
+            clrbit(direction, 4);
+        }
+        WriteReg(PI4IO_REG_IO_DIR, direction);
     }
 
     uint8_t ReadOutSet() { return ReadReg(PI4IO_REG_OUT_SET); }
@@ -79,7 +90,7 @@ class Pi4ioe2 : public I2cDevice {
 public:
     Pi4ioe2(i2c_master_bus_handle_t i2c_bus, uint8_t addr) : I2cDevice(i2c_bus, addr) {
         WriteReg(PI4IO_REG_CHIP_RESET, 0xFF);
-        uint8_t data = ReadReg(PI4IO_REG_CHIP_RESET);
+        ReadReg(PI4IO_REG_CHIP_RESET);
         WriteReg(PI4IO_REG_IO_DIR, 0b10111001);      // 0: input 1: output
         WriteReg(PI4IO_REG_OUT_H_IM, 0b00000110);    // 使用到的引脚关闭 High-Impedance
         WriteReg(PI4IO_REG_PULL_SEL, 0b10111001);    // pull up/down select, 0 down, 1 up
@@ -160,12 +171,12 @@ private:
         gpio_reset_pin(TOUCH_INT_GPIO);
 
         uint8_t value = pi4ioe1_->ReadOutSet();
-        clrbit(value, 4);  // P4 = LCD_RST
+        pi4ioe1_->SetLcdReset(true);
         clrbit(value, 5);  // P5 = TP_RST
         pi4ioe1_->WriteOutSet(value);
         vTaskDelay(pdMS_TO_TICKS(100));
 
-        setbit(value, 4);
+        pi4ioe1_->SetLcdReset(false);
         setbit(value, 5);
         pi4ioe1_->WriteOutSet(value);
         vTaskDelay(pdMS_TO_TICKS(100));
