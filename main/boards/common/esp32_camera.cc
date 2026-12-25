@@ -259,7 +259,7 @@ Esp32Camera::Esp32Camera(
     uint32_t best_fmt = 0;
     int best_rank = 1 << 30;  // large number
 
-    // 注: 当前版本 esp_video 中 YUV422P 实际输出为 YUYV。
+    // esp_video 2.x 按实际字节顺序区分 YUYV 与 UYVY。
 #if defined(CONFIG_XIAOZHI_ENABLE_ROTATE_CAMERA_IMAGE) && defined(CONFIG_SOC_PPA_SUPPORTED)
     auto get_rank = [](uint32_t fmt) -> int {
         switch (fmt) {
@@ -296,6 +296,9 @@ Esp32Camera::Esp32Camera(
             case V4L2_PIX_FMT_JPEG:
                 return 5;
 #endif  // CONFIG_XIAOZHI_CAMERA_ALLOW_JPEG_INPUT
+            case V4L2_PIX_FMT_YUYV:
+            case V4L2_PIX_FMT_UYVY:
+                return 14;
             case V4L2_PIX_FMT_GREY:
                 return 20;
             default:
@@ -328,7 +331,7 @@ Esp32Camera::Esp32Camera(
 
     ESP_LOGD(TAG, "selected pixel format: 0x%08lx", setformat.fmt.pix.pixelformat);
 #if defined(CONFIG_CAMERA_SENSOR_SWAP_PIXEL_BYTE_ORDER) || defined(CONFIG_XIAOZHI_ENABLE_CAMERA_ENDIANNESS_SWAP)
-    if (sensor_format_ == V4L2_PIX_FMT_YUYV || sensor_format_ == V4L2_PIX_FMT_YUV422P) {
+    if (sensor_format_ == V4L2_PIX_FMT_YUV422P) {
         ESP_LOGW(TAG, "Camera byte swapping is enabled for YUV422; verify image colors");
     }
 #endif
@@ -488,6 +491,10 @@ bool Esp32Camera::CaptureWithPreviewSize(uint16_t preview_width,
             ESP_LOGE(TAG, "VIDIOC_DQBUF failed");
             return false;
         }
+        if (buf.index >= mmap_buffers_.size()) {
+            ESP_LOGE(TAG, "Invalid camera buffer index: %lu", static_cast<unsigned long>(buf.index));
+            return false;
+        }
         if (i == dequeue_count - 1) {
             // DVP 短帧不是有效图像，不能复制到帧缓冲区；缺失的尾部既会
             // 形成马赛克，也可能破坏 YUV 色度字节的配对关系。
@@ -496,6 +503,7 @@ bool Esp32Camera::CaptureWithPreviewSize(uint16_t preview_width,
                 case V4L2_PIX_FMT_RGB565:
                 case V4L2_PIX_FMT_RGB565X:
                 case V4L2_PIX_FMT_YUYV:
+                case V4L2_PIX_FMT_UYVY:
                 case V4L2_PIX_FMT_YUV422P:
                     expected_len = static_cast<size_t>(frame_.width) *
                                    static_cast<size_t>(frame_.height) * 2;
@@ -512,7 +520,7 @@ bool Esp32Camera::CaptureWithPreviewSize(uint16_t preview_width,
                     break;
             }
             if ((buf.flags & V4L2_BUF_FLAG_ERROR) != 0 ||
-                (expected_len != 0 && buf.bytesused < expected_len)) {
+                buf.bytesused > mmap_buffers_[buf.index].length || buf.bytesused < expected_len) {
                 ESP_LOGW(TAG,
                          "discard incomplete camera frame: bytesused=%lu expected=%lu flags=0x%08lx",
                          static_cast<unsigned long>(buf.bytesused),
@@ -528,7 +536,9 @@ bool Esp32Camera::CaptureWithPreviewSize(uint16_t preview_width,
                 frame_.data = nullptr;
                 frame_.format = 0;
             }
-            frame_.len = buf.bytesused;
+            frame_.len = (sensor_format_ == V4L2_PIX_FMT_YUYV ||
+                          sensor_format_ == V4L2_PIX_FMT_UYVY ||
+                          sensor_format_ == V4L2_PIX_FMT_RGB565X) ? expected_len : buf.bytesused;
             frame_.data = (uint8_t*)heap_caps_malloc(frame_.len, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
             if (!frame_.data) {
                 ESP_LOGE(TAG, "alloc frame copy failed: need allocate %lu bytes", buf.bytesused);
@@ -567,8 +577,11 @@ bool Esp32Camera::CaptureWithPreviewSize(uint16_t preview_width,
                     frame_.format = sensor_format_;
                     break;
 #endif
-                case V4L2_PIX_FMT_RGB24:
                 case V4L2_PIX_FMT_YUYV:
+                    memcpy(frame_.data, mmap_buffers_[buf.index].start, expected_len);
+                    frame_.format = V4L2_PIX_FMT_YUYV;
+                    break;
+                case V4L2_PIX_FMT_RGB24:
                 case V4L2_PIX_FMT_YUV420:
                 case V4L2_PIX_FMT_GREY:
 #ifdef CONFIG_XIAOZHI_CAMERA_ALLOW_JPEG_INPUT
@@ -578,7 +591,7 @@ bool Esp32Camera::CaptureWithPreviewSize(uint16_t preview_width,
                 {
                     auto src16 = (uint16_t*)mmap_buffers_[buf.index].start;
                     auto dst16 = (uint16_t*)frame_.data;
-                    size_t count = (size_t)mmap_buffers_[buf.index].length / 2;
+                    size_t count = frame_.len / 2;
                     for (size_t i = 0; i < count; i++) {
                         dst16[i] = __builtin_bswap16(src16[i]);
                     }
@@ -596,7 +609,7 @@ bool Esp32Camera::CaptureWithPreviewSize(uint16_t preview_width,
                     {
                         auto src16 = (uint16_t*)mmap_buffers_[buf.index].start;
                         auto dst16 = (uint16_t*)frame_.data;
-                        size_t count = (size_t)mmap_buffers_[buf.index].length / 2;
+                        size_t count = frame_.len / 2;
                         for (size_t i = 0; i < count; i++) {
                             dst16[i] = __builtin_bswap16(src16[i]);
                         }
@@ -607,15 +620,17 @@ bool Esp32Camera::CaptureWithPreviewSize(uint16_t preview_width,
 #endif  // CONFIG_XIAOZHI_ENABLE_CAMERA_ENDIANNESS_SWAP
                     break;
                 }
+                case V4L2_PIX_FMT_UYVY:
                 case V4L2_PIX_FMT_RGB565X: {
-                    // 大端序的 RGB565 需要转换为小端序
+                    // 每两个字节交换一次，将 UYVY 转为 YUYV，或将大端 RGB565 转为小端。
                     auto src16 = (uint16_t*)mmap_buffers_[buf.index].start;
                     auto dst16 = (uint16_t*)frame_.data;
                     size_t pixel_count = (size_t)frame_.width * (size_t)frame_.height;
                     for (size_t i = 0; i < pixel_count; i++) {
                         dst16[i] = __builtin_bswap16(src16[i]);
                     }
-                    frame_.format = V4L2_PIX_FMT_RGB565;
+                    frame_.format = sensor_format_ == V4L2_PIX_FMT_UYVY
+                        ? V4L2_PIX_FMT_YUYV : V4L2_PIX_FMT_RGB565;
                     break;
                 }
                 default:
