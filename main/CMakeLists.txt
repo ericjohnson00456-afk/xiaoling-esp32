@@ -742,7 +742,7 @@ endif()
 endif() # CONFIG_USE_MICRO_WAKE_WORD
 
 # Select language directory according to Kconfig
-if(CONFIG_LANGUAGE_ZH_CN)
+if(CONFIG_LSPLATFORM OR CONFIG_LANGUAGE_ZH_CN)
     set(LANG_DIR "zh-CN")
 elseif(CONFIG_LANGUAGE_ZH_TW)
     set(LANG_DIR "zh-TW")

@@ -134,10 +134,6 @@ mkdir -p main/boards/myvendor/my-custom-board
 "CONFIG_PARTITION_TABLE_CUSTOM_FILENAME=\"partitions/v2/8m.csv\""  // 8MB 分区表
 "CONFIG_PARTITION_TABLE_CUSTOM_FILENAME=\"partitions/v2/16m.csv\"" // 16MB 分区表
 
-// 语言配置
-"CONFIG_LANGUAGE_EN_US=y"  // 英语
-"CONFIG_LANGUAGE_ZH_CN=y"  // 简体中文
-
 // 唤醒词配置
 "CONFIG_USE_DEVICE_AEC=y"          // 启用设备端 AEC
 "CONFIG_WAKE_WORD_DISABLED=y"      // 禁用唤醒词

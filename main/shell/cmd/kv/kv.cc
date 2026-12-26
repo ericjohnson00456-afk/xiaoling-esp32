@@ -25,11 +25,20 @@ namespace {
 
 constexpr size_t kNvsNameMaxLength = 15;
 constexpr char kRemovedNetcfgModeKey[] = "netcfg_mode";
+#ifdef CONFIG_LSPLATFORM
+constexpr bool kFixedUiLanguage = true;
+#else
+constexpr bool kFixedUiLanguage = false;
+#endif
 
-bool IsRemovedNetcfgModeKey(const char* namespace_name, const char* key) {
-    return namespace_name != nullptr && key != nullptr &&
-           std::strcmp(namespace_name, KvUser::kNamespace) == 0 &&
-           std::strcmp(key, kRemovedNetcfgModeKey) == 0;
+bool IsUnsupportedKey(const char* namespace_name, const char* key) {
+    if (namespace_name == nullptr || key == nullptr) return false;
+    const bool user = std::strcmp(namespace_name, KvUser::kNamespace) == 0;
+    if (kFixedUiLanguage) {
+        if (user && std::strcmp(key, "ui_language") == 0) return true;
+        if (std::strcmp(namespace_name, "ui") == 0 && std::strcmp(key, "language") == 0) return true;
+    }
+    return user && std::strcmp(key, kRemovedNetcfgModeKey) == 0;
 }
 
 void PrintUsage() {
@@ -368,7 +377,7 @@ int HandleSet(int argc, char** argv) {
         if (separator != nullptr && separator != argv[2] && separator[1] != '\0') {
             const std::string namespace_name(argv[2], separator - argv[2]);
             const char* key = separator + 1;
-            if (IsRemovedNetcfgModeKey(namespace_name.c_str(), key)) {
+            if (IsUnsupportedKey(namespace_name.c_str(), key)) {
                 std::printf("unsupported key: %s.%s\n", namespace_name.c_str(), key);
                 return 1;
             }
@@ -427,7 +436,7 @@ int HandleSet(int argc, char** argv) {
         return 1;
     }
 
-    if (IsRemovedNetcfgModeKey(argv[2], argv[3])) {
+    if (IsUnsupportedKey(argv[2], argv[3])) {
         std::printf("unsupported key: %s.%s\n", argv[2], argv[3]);
         return 1;
     }
@@ -531,7 +540,7 @@ int HandleGet(int argc, char** argv) {
         if (separator != nullptr && separator != argv[2] && separator[1] != '\0' &&
             std::string(argv[2], separator - argv[2]) == "user") {
             const std::string logical_key = argv[2];
-            if (IsRemovedNetcfgModeKey("user", logical_key.c_str() + 5)) {
+            if (IsUnsupportedKey("user", logical_key.c_str() + 5)) {
                 std::printf("unsupported key: %s\n", logical_key.c_str());
                 return 1;
             }
@@ -567,7 +576,7 @@ int HandleGet(int argc, char** argv) {
         return 1;
     }
 
-    if (IsRemovedNetcfgModeKey(argv[2], argv[3])) {
+    if (IsUnsupportedKey(argv[2], argv[3])) {
         std::printf("unsupported key: %s.%s\n", argv[2], argv[3]);
         return 1;
     }
@@ -695,6 +704,8 @@ void SetIntMode(int32_t value) {
 }
 
 int32_t GetUiLanguage() {
+    // 显式返回主语言，避免启动时回退到旧的 ui.language 设置。
+    if (kFixedUiLanguage) return 0;
     Settings settings(KvUser::kNamespace, false);
     return settings.GetInt("ui_language", -1);
 }
