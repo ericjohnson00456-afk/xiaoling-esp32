@@ -70,12 +70,25 @@ add_custom_target(xiaoling_ota_info
     VERBATIM)
 add_dependencies(xiaoling_ota_info gen_project_binary)
 
-if(TARGET generated_split_resources)
-    add_dependencies(merge-bin generated_split_resources)
-endif()
-if(TARGET generated_default_assets)
-    add_dependencies(merge-bin generated_default_assets)
-endif()
+# 按实际烧录地址检查每个镜像。多个资源分区共用 data/spiffs 类型，
+# 不能用该类型的最小分区容量代替各自的上限。
+string(REPLACE "MB" "" flash_mb "${CONFIG_ESPTOOLPY_FLASHSIZE}")
+math(EXPR flash_bytes "${flash_mb} * 1024 * 1024")
+add_custom_target(xiaoling_check_flash_sizes
+    COMMAND "${PYTHON}" "${CMAKE_CURRENT_SOURCE_DIR}/scripts/check_flash_sizes.py"
+            --build-dir "${CMAKE_BINARY_DIR}"
+            --idf-path "${IDF_PATH}"
+            --flash-bytes "${flash_bytes}"
+    COMMENT "Checking flash images against the generated partition table"
+    VERBATIM)
+add_dependencies(xiaoling_check_flash_sizes gen_project_binary bootloader partition_table_bin)
+foreach(producer IN ITEMS blank_ota_data generated_split_resources generated_default_assets)
+    if(TARGET ${producer})
+        add_dependencies(xiaoling_check_flash_sizes ${producer})
+    endif()
+endforeach()
+add_dependencies(merge-bin xiaoling_check_flash_sizes)
+add_dependencies(flash xiaoling_check_flash_sizes)
 
 # 保留 ESP-IDF 原始产物名供 flash/merge-bin 等内置目标使用，同时额外生成带
 # 版型前缀的发布文件，并生成完整 zip 和仅含应用、OTA 信息、合并固件的
@@ -85,6 +98,7 @@ add_custom_target(xiaoling_release_artifacts ALL
     COMMAND "${PYTHON}" "${CMAKE_CURRENT_LIST_DIR}/scripts/package_release_artifacts.py"
             --build-dir "${CMAKE_BINARY_DIR}"
             --project-name "${PROJECT_NAME}"
+            --flash-bytes "${flash_bytes}"
             --board "${BOARD_NAME}"
     DEPENDS "${CMAKE_CURRENT_LIST_DIR}/scripts/package_release_artifacts.py"
     COMMENT "Packaging board-specific Xiaoling release artifacts"

@@ -91,10 +91,17 @@ def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--build-dir", required=True, type=Path)
     parser.add_argument("--project-name", required=True)
+    parser.add_argument("--flash-bytes", type=int, required=True)
     parser.add_argument("--board", default="")
     args = parser.parse_args()
 
     build_dir = args.build_dir.resolve()
+    merged_size = (build_dir / "merged-binary.bin").stat().st_size
+    if merged_size > args.flash_bytes:
+        parser.error(
+            f"merged-binary.bin is {merged_size} bytes, flash size {args.flash_bytes} "
+            f"bytes, overflow {merged_size - args.flash_bytes} bytes"
+        )
     project_name = _validate_name("project name", args.project_name)
     board = args.board or _read_board_from_compile_commands(build_dir)
     board = _validate_name("board name", board)
