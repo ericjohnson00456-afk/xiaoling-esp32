@@ -22,6 +22,34 @@ def files_in_image(path):
 
 
 class TextFontPackagingTest(unittest.TestCase):
+    def test_only_chinese_resources_are_flashed_and_sources_are_preserved(self):
+        with tempfile.TemporaryDirectory() as temp:
+            base = Path(temp)
+            source = base / "resources"
+            respak = source / "respak"
+            (respak / "font").mkdir(parents=True)
+            notice = respak / "font/OFL-LICENSE.txt"
+            notice.write_bytes(b"notice")
+            for locale in ("zh-CN", "en-US"):
+                directory = respak / "locales" / locale
+                directory.mkdir(parents=True)
+                for name in ("language.json", "err_reg.ogg", "activation.ogg", "0.ogg"):
+                    (directory / name).write_bytes(locale.encode())
+
+            output = base / "output"
+            subprocess.run([
+                sys.executable, str(ROOT / "scripts/build_split_resources.py"),
+                "--resource-root", str(source), "--output-dir", str(output),
+            ], check=True, capture_output=True)
+            self.assertEqual(files_in_image(output / "respak.bin"), {
+                "/locales/zh-CN/language.json": b"zh-CN",
+                "/locales/zh-CN/err_reg.ogg": b"zh-CN",
+                "/activation/zh-CN/300_activation.ogg": b"zh-CN",
+                "/activation/zh-CN/301_0.ogg": b"zh-CN",
+            })
+            self.assertEqual(notice.read_bytes(), b"notice")
+            self.assertEqual((respak / "locales/en-US/activation.ogg").read_bytes(), b"en-US")
+
     def test_unresolved_lfs_resources_fail_packaging(self):
         for relative, partition in (
             ("respak/font/font_puhui_common_16_4.bin", "respak"),

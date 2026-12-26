@@ -12,7 +12,7 @@ from pathlib import Path
 from romfs import pack_image
 
 
-PACKAGED_LANGUAGES = ("zh-CN", "en-US")
+PACKAGED_LANGUAGES = ("zh-CN",)
 
 
 def relocate_activation_assets(locales: Path, destination: Path) -> None:
@@ -142,8 +142,10 @@ def main() -> int:
             for original in fonts.glob("font_puhui_common_*.bin"):
                 original.unlink()
             shutil.copy2(font, fonts / font.name)
-        # All flash sizes ship the same Chinese/English resource bundle.
-        # Prune the temporary copy so other source locales remain available.
+        # Leave the font notice in the source tree only.
+        (respak / "font" / "OFL-LICENSE.txt").unlink(missing_ok=True)
+        # Prune only the temporary copy. gen_lang.py still needs the source
+        # locales for the UI strings compiled into the application.
         locales = respak / "locales"
         for language in PACKAGED_LANGUAGES:
             if not (locales / language).is_dir():

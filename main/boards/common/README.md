@@ -13,7 +13,7 @@
 
 公共资源策略目前按有效硬件预算选择 split respak 字体：没有 PSRAM 时使用
 `font_puhui_14_1`，有 PSRAM 且 Flash 为 4MB 或 8MB 时使用
-`font_puhui_20_4`，其他配置保留完整资源。这个判断发生在 `main/CMakeLists.txt`
+`font_puhui_16_4`，其他配置保留完整资源。这个判断发生在 `main/CMakeLists.txt`
 调用 `build_split_resources()` 时，与具体版型名称无关。PSRAM 的 Quad/Octal 模式仍由最终
 `sdkconfig` 负责硬件初始化；ESP-IDF 的通用配置没有可靠的实装容量字段，当前资源档位
 只把 PSRAM 是否可用和 Flash 容量作为打包依据。

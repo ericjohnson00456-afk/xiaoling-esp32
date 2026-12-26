@@ -36,6 +36,7 @@ xiaoling> test tts_text 你好，这是小聆语音播放测试。
 MP3 URL 也可通过 `test tts_url <http_url>` 单独测试；过期 URL 返回 200 但
 音频体为空，不代表播放成功。
 
-所有 Flash 容量的 `respak` 都只打包简体中文（`zh-CN`）和英文（`en-US`）。
+所有板型的 `respak` 仅打包简体中文（`zh-CN`）本地化资源。
+确认激活码和本地错误提示能用中文播报。
 8MB Flash 的 S3 语音布局使用 `partitions/v2/8m.csv`，只有一个应用槽，
 不提供双槽应用 OTA 回滚。

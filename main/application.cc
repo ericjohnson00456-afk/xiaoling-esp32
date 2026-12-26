@@ -1755,13 +1755,10 @@ void Application::PlayRespakAudio(const char* name) {
         return;
     }
     ResourceData resource;
-    std::string path = std::string("/locales/") + Lang::CODE + "/" + name + ".ogg";
+    const std::string path = std::string("/locales/zh-CN/") + name + ".ogg";
     if (!Resource::Get(ResourcePackage::Respak, path, resource)) {
-        path = std::string("/locales/en-US/") + name + ".ogg";
-        if (!Resource::Get(ResourcePackage::Respak, path, resource)) {
-            ESP_LOGW(TAG, "本地化提示音不存在: %s", name);
-            return;
-        }
+        ESP_LOGW(TAG, "本地化提示音不存在: %s", name);
+        return;
     }
     audio_player_.PlaySound(std::string_view(
         reinterpret_cast<const char*>(resource.address), resource.size));
@@ -1775,15 +1772,10 @@ void Application::PlayActivationAudio(const char* name) {
     const unsigned id = is_digit ? 301 + name[0] - '0' : 300;
     ResourceData resource;
     char path[96] = {};
-    std::snprintf(path, sizeof(path), "/activation/%s/%03u_%s.ogg",
-                  Lang::CODE, id, name);
+    std::snprintf(path, sizeof(path), "/activation/zh-CN/%03u_%s.ogg", id, name);
     if (!Resource::Get(ResourcePackage::Respak, path, resource)) {
-        std::snprintf(path, sizeof(path), "/activation/en-US/%03u_%s.ogg",
-                      id, name);
-        if (!Resource::Get(ResourcePackage::Respak, path, resource)) {
-            ESP_LOGW(TAG, "激活音频不存在: %s", name);
-            return;
-        }
+        ESP_LOGW(TAG, "激活音频不存在: %s", name);
+        return;
     }
     audio_player_.PlaySound(std::string_view(
         reinterpret_cast<const char*>(resource.address), resource.size));

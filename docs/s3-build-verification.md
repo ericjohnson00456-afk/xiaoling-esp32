@@ -29,8 +29,7 @@ eim run 'idf.py --ccache -B /tmp/xiaoling-s3-verify/<name>/build -DSDKCONFIG=/tm
   SenseCAP 的旧工厂串口 REPL 移除，使用应用统一串口命令。
 - 8MB S3 采用 `8m.csv`：单应用槽和四个 ROMFS 分区。
   支持资源更新，不支持双槽应用 OTA 及回滚。
-- 所有 Flash 容量的 `respak` 统一只打包简体中文（`zh-CN`）和英文（`en-US`），
-  其他语言源文件保留。中英资源包实测 1,487,872 字节，可放入 8MB 布局的 1.5MiB 分区。
+- 所有板型的 `respak` 仅打包简体中文（`zh-CN`）本地化资源，其他语言源文件保留。
 - 无唤醒模型的配置生成有效空 `wake_word.bin`，避免打包/烧录时缺少文件。
 - 修正误标为 S3 的 Waveshare C6 AMOLED 2.06 的目标为 C6；C6、其他 C 系列及 P4 不计入本次验证。
 

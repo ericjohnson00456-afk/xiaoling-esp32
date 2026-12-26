@@ -116,6 +116,7 @@ endchoice
             build.build_board("m5stack-core-s3", build_dir=directory)
         with zipfile.ZipFile(self.root / "releases/v2.1.1_m5stack-core-s3.zip") as archive:
             self.assertEqual(archive.read("merged-binary.bin"), b"current firmware")
+            self.assertEqual(archive.namelist(), ["merged-binary.bin"])
 
     def test_stale_release_archive_is_replaced(self):
         directory = self.root / "build"
