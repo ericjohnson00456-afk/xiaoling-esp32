@@ -80,6 +80,16 @@ static const co5300_lcd_init_cmd_t vendor_specific_init[] = {
 // 在waveshare_amoled_1_75类之前添加新的显示类
 class CustomLcdDisplay : public SpiLcdDisplay {
 public:
+    DisplayLayout GetLayout() const override {
+        return {
+            .status_bar_width = DISPLAY_STATUS_BAR_WIDTH,
+            .status_bar_top_offset = DISPLAY_STATUS_BAR_TOP_OFF,
+            .chat_bar_width = DISPLAY_CHAT_BAR_WIDTH,
+            .chat_bar_bottom_offset = DISPLAY_CHAT_BAR_BOTTOM_OFF,
+            .qrcode_size = DISPLAY_QRCODE_SIZE,
+        };
+    }
+
     static void rounder_event_cb(lv_event_t* e) {
         lv_area_t* area = (lv_area_t* )lv_event_get_param(e);
         uint16_t x1 = area->x1;
