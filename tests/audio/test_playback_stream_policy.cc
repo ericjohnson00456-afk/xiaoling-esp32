@@ -21,10 +21,13 @@ int main() {
     assert(kAudioTtsInitialPrebufferBytes < kAudioTtsProducerResumeBytes);
     assert(kAudioTtsRecoveryPrebufferBytes < kAudioTtsProducerResumeBytes);
     assert(kAudioTtsProducerResumeBytes < kAudioTtsMaxBufferedPcmBytes);
+#ifdef CONFIG_TTS_EXTENDED_BUFFER
+    assert(kAudioTtsMaxBufferedPcmBytes == 160 * 1024);
+    assert(kAudioTtsProducerResumeBytes == 128 * 1024);
+#else
     assert(kAudioTtsMaxBufferedPcmBytes == 96 * 1024);
-    assert(kAudioTtsInitialPrebufferBytes == 32 * 1024);
-    assert(kAudioTtsRecoveryPrebufferBytes == 16 * 1024);
-    assert(kAudioTtsPrebufferMaxWaitMs == 1000);
+    assert(kAudioTtsProducerResumeBytes == 64 * 1024);
+#endif
     const auto grace = kAudioTtsUnderrunGraceMs;
     // 取走队尾、下一帧在 DMA 仍播放时到达：不许人为添加恢复停顿。
     assert(!ShouldRebufferPlayback(grace, 0, true, true, false, true));

@@ -1,3 +1,5 @@
+#pragma once
+
 #include "wifi_board.h"
 #include "display/lcd_display.h"
 #include "esp_lcd_sh8601.h"
@@ -7,7 +9,6 @@
 #include "button.h"
 #include "led/single_led.h"
 #include "mcp_server.h"
-#include "config.h"
 #include "power_save_timer.h"
 #include "axp2101.h"
 #include "i2c_device.h"
@@ -76,9 +77,20 @@ static const sh8601_lcd_init_cmd_t vendor_specific_init[] = {
     {0x29, NULL, 0, 0},
 };
 
-// 在waveshare_amoled_1_75类之前添加新的显示类
 class CustomLcdDisplay : public SpiLcdDisplay {
 public:
+#ifdef DISPLAY_QRCODE_SIZE
+    DisplayLayout GetLayout() const override {
+        return {
+            .status_bar_width = DISPLAY_STATUS_BAR_WIDTH,
+            .status_bar_top_offset = DISPLAY_STATUS_BAR_TOP_OFF,
+            .chat_bar_width = DISPLAY_CHAT_BAR_WIDTH,
+            .chat_bar_bottom_offset = DISPLAY_CHAT_BAR_BOTTOM_OFF,
+            .qrcode_size = DISPLAY_QRCODE_SIZE,
+        };
+    }
+#endif
+
     static void rounder_event_cb(lv_event_t* e) {
         lv_area_t* area = (lv_area_t* )lv_event_get_param(e);
         uint16_t x1 = area->x1;
@@ -250,7 +262,7 @@ private:
         esp_lcd_touch_config_t tp_cfg = {
             .x_max = DISPLAY_WIDTH - 1,
             .y_max = DISPLAY_HEIGHT - 1,
-            .rst_gpio_num = GPIO_NUM_40,
+            .rst_gpio_num = TOUCH_RST_GPIO,
             .int_gpio_num = GPIO_NUM_NC,
             .levels = {
                 .reset = 0,
@@ -346,5 +358,3 @@ public:
         WifiBoard::SetPowerSaveLevel(level);
     }
 };
-
-DECLARE_BOARD(WaveshareEsp32s3TouchAMOLED1inch75);

@@ -4,6 +4,10 @@
 #include <cstddef>
 #include <cstdint>
 
+#ifdef ESP_PLATFORM
+#include "sdkconfig.h"
+#endif
+
 // AudioService 对播放器暴露的最小物理输出接口。
 // 这里不携带 TTS、音乐、提示音等业务通道信息。
 struct AudioOutputEvent {
@@ -27,15 +31,22 @@ struct AudioPlaybackConfig {
 
 // 16 kHz、单声道、16-bit PCM 每秒约 32 KiB。
 constexpr size_t kAudioPlayerInitialPrebufferBytes = 16 * 1024;
-// TTS 首播先积累约 2 秒 PCM，再由首个真实 PCM 输出启动字幕时钟。
-// 云端分块生成的首段之后可能出现较长空窗；提高首播水位可吸收这次冷启动抖动。
+// 云端 TTS 在首段后可能断流。扩展缓冲用更长的起播等待换取连续播放，
+// 两种模式都从首个实际输出的 PCM 启动字幕时钟。
+#ifdef CONFIG_TTS_EXTENDED_BUFFER
+constexpr size_t kAudioTtsInitialPrebufferBytes = 64 * 1024;
+constexpr size_t kAudioTtsRecoveryPrebufferBytes = 32 * 1024;
+constexpr uint32_t kAudioTtsPrebufferMaxWaitMs = 2000;
+constexpr size_t kAudioTtsMaxBufferedPcmBytes = 160 * 1024;
+constexpr size_t kAudioTtsProducerResumeBytes = 128 * 1024;
+#else
 constexpr size_t kAudioTtsInitialPrebufferBytes = 32 * 1024;
 constexpr size_t kAudioTtsRecoveryPrebufferBytes = 16 * 1024;
 constexpr uint32_t kAudioTtsPrebufferMaxWaitMs = 1000;
-constexpr uint32_t kAudioTtsUnderrunGraceMs = 250;
-// 保留有限的网络抖动缓冲，避免解码器因等待输出队列而停住。
 constexpr size_t kAudioTtsMaxBufferedPcmBytes = 96 * 1024;
 constexpr size_t kAudioTtsProducerResumeBytes = 64 * 1024;
+#endif
+constexpr uint32_t kAudioTtsUnderrunGraceMs = 250;
 // 本地提示音首块立即输出；欠载恢复也只等约一帧，不套用网络流缓冲。
 constexpr size_t kAudioPromptInitialPrebufferBytes = 0;
 constexpr size_t kAudioPromptRecoveryPrebufferBytes = 1152;

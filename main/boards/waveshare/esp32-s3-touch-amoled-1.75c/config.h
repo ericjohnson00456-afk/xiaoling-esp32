@@ -1,0 +1,13 @@
+#pragma once
+
+#include "../esp32-s3-touch-amoled-1.75/common_pins.h"
+
+#define AUDIO_I2S_GPIO_MCLK GPIO_NUM_16
+#define EXAMPLE_PIN_NUM_LCD_RST GPIO_NUM_1
+#define TOUCH_RST_GPIO GPIO_NUM_2
+
+#define DISPLAY_STATUS_BAR_WIDTH 256
+#define DISPLAY_STATUS_BAR_TOP_OFF 52
+#define DISPLAY_CHAT_BAR_WIDTH 276
+#define DISPLAY_CHAT_BAR_BOTTOM_OFF 60
+#define DISPLAY_QRCODE_SIZE 264
