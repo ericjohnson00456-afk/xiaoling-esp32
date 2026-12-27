@@ -6,9 +6,8 @@
 
 ## 了解小聆
 
-- [小聆 AI 演示视频（B 站）](https://www.bilibili.com/video/BV18QtJz4ET5/)
-- [如何接入小聆 AI](https://docs2.listenai.com/x/S_TEd8h7C)
-- [ESP32 接入小聆 AI 教程](https://zhuanlan.zhihu.com/p/1936115549143823284)
+- [小聆AI介绍](https://docs2.listenai.com/x/S_TEd8h7C)
+- [在线烧录固件](https://ericjohnson00456-afk.github.io/xiaoling-esp32/)
 
 ### V2.0 新功能亮点
 
