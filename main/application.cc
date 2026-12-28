@@ -27,6 +27,7 @@
 #include <algorithm>
 #include <memory>
 #include <esp_log.h>
+#include <esp_heap_caps.h>
 #include <esp_app_desc.h>
 #include <esp_timer.h>
 #include <nvs_flash.h>
@@ -709,7 +710,9 @@ void Application::ShowActivationCode(const std::string& code,
 
     ESP_LOGI(TAG, "显示激活码: %s, 二维码 URL: %s",
              code.c_str(), qrcode.c_str());
-    if (!qrcode.empty()) {
+    // ImageFetcher decodes into PSRAM; on boards without PSRAM the
+    // download would stall activation before Submit() is reached.
+    if (!qrcode.empty() && heap_caps_get_total_size(MALLOC_CAP_SPIRAM) != 0) {
         auto* fetcher = Board::GetInstance().GetImageFetcher();
         auto image = fetcher != nullptr ? fetcher->Fetch(qrcode) : nullptr;
         if (image) {

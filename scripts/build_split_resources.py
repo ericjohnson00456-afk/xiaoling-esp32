@@ -112,6 +112,8 @@ def main() -> int:
     wake_word_source.add_argument("--wake-word-dir")
     wake_word_source.add_argument("--wake-word-file")
     parser.add_argument("--wake-word-name")
+    for part in ("respak", "tone", "emoji", "wake_word"):
+        parser.add_argument(f"--max-{part}-size", type=int)
     args = parser.parse_args()
 
     source = Path(args.resource_root)
@@ -205,13 +207,18 @@ def main() -> int:
                 encoding="utf-8",
             )
 
-        package(respak, output / "respak.bin", "respak")
-        if any(tone.iterdir()):
-            package(tone, output / "tone.bin", "tone")
-        if any(emoji.iterdir()):
-            package(emoji, output / "emoji.bin", "emoji")
-        # The partition is mounted even when this board has no wake model.
-        package(wake, output / "wake_word.bin", "wake_word")
+        for name, directory in (("respak", respak), ("tone", tone),
+                                ("emoji", emoji), ("wake_word", wake)):
+            if name != "respak" and not any(directory.iterdir()):
+                continue
+            image = output / f"{name}.bin"
+            package(directory, image, name)
+            limit = getattr(args, f"max_{name}_size")
+            if limit is not None and image.stat().st_size > limit:
+                raise RuntimeError(
+                    f"{image.name} is {image.stat().st_size} bytes, "
+                    f"larger than the {limit}-byte {name} partition"
+                )
     return 0
 
 

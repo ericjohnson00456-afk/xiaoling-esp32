@@ -1095,6 +1095,15 @@ function(build_split_resources)
              --wake-word-name "${MWW_MODEL_WAKE_WORD}")
     endif()
 
+    set(SPLIT_SIZE_ARGS)
+    foreach(part IN ITEMS respak tone emoji wake_word)
+        string(TOUPPER "${part}" PART_UPPER)
+        partition_table_get_partition_info(${PART_UPPER}_PART_SIZE "--partition-name ${part}" "size")
+        if (${PART_UPPER}_PART_SIZE)
+            list(APPEND SPLIT_SIZE_ARGS "--max-${part}-size" "${${PART_UPPER}_PART_SIZE}")
+        endif()
+    endforeach()
+
     file(GLOB_RECURSE SPLIT_RESOURCE_FILES
          "${CMAKE_CURRENT_SOURCE_DIR}/resource/assets/respak/*"
          "${CMAKE_CURRENT_SOURCE_DIR}/resource/assets/tone/*"
@@ -1106,6 +1115,7 @@ function(build_split_resources)
                 --output-dir "${SPLIT_OUTPUT_DIR}"
                 ${SPLIT_BOARD_ARGS}
                 ${SPLIT_WAKE_WORD_ARGS}
+                ${SPLIT_SIZE_ARGS}
         DEPENDS ${PROJECT_DIR}/scripts/build_split_resources.py
                 ${PROJECT_DIR}/scripts/romfs.py ${SPLIT_RESOURCE_FILES}
                 ${SPLIT_WAKE_WORD_DEPENDS}
