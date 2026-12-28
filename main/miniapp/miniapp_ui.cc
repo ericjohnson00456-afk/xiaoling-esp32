@@ -9,8 +9,6 @@
 #include <mutex>
 #include <atomic>
 
-LV_FONT_DECLARE(font_puhui_basic_16_4);
-
 namespace {
 std::mutex scene_mutex;
 miniapp_scene_t *pending = nullptr;
@@ -22,7 +20,10 @@ uint32_t submitted = 0;
 const lv_font_t *Font() {
     auto *display = UiManager::GetInstance().display();
     auto *theme = display ? dynamic_cast<LvglTheme *>(display->GetTheme()) : nullptr;
-    return theme && theme->text_font() ? theme->text_font()->font() : &font_puhui_basic_16_4;
+    if (theme && theme->text_font()) {
+        return theme->text_font()->font();
+    }
+    return LV_FONT_DEFAULT;
 }
 void DrawShape(lv_layer_t *layer, const miniapp_shape_t &s, int x, int y) {
     if (!s.opacity)

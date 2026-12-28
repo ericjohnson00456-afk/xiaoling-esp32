@@ -9,4 +9,5 @@ enum UiPageId {
     UI_PAGE_SD_MUSIC_SYNC = 5,
     UI_PAGE_CAMERA_PREVIEW = 6,
     UI_PAGE_MINIAPP = 7,
+    UI_PAGE_TERMINAL = 8,
 };

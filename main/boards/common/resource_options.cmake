@@ -59,6 +59,14 @@ function(xiaoling_resource_options output_dir args_var depends_var)
         list(APPEND resource_depends "${font_file}")
     endif()
 
+    if(XIAOLING_RESOURCE_OMIT_LOCALES)
+        list(APPEND resource_args --omit-locales)
+    endif()
+
+    if(XIAOLING_RESOURCE_ONLY_RESPAK)
+        list(APPEND resource_args --only-respak)
+    endif()
+
     if(XIAOLING_RESOURCE_EMOJI_DIR)
         message(STATUS "Resource budget: ${resource_budget} (flash=${resource_flash}, psram=${resource_psram}); emoji source: ${XIAOLING_RESOURCE_EMOJI_DIR}")
     else()

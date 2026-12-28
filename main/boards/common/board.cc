@@ -2,6 +2,7 @@
 #include "miniapp/miniapp.h"
 #include <cJSON.h>
 #include "board.h"
+#include "codecs/audio_codec.h"
 #include "display/display.h"
 #include "display/oled_display.h"
 #include "system/system_info.h"
@@ -14,6 +15,16 @@
 #include <esp_random.h>
 
 #define TAG "Board"
+
+bool Board::HasAudioOutput() {
+    auto* codec = GetAudioCodec();
+    return codec != nullptr && codec->output_sample_rate() > 0;
+}
+
+bool Board::HasAudioInput() {
+    auto* codec = GetAudioCodec();
+    return codec != nullptr && codec->input_sample_rate() > 0;
+}
 
 Board::Board() {
     Settings settings("board", true);

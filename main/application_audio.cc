@@ -32,7 +32,9 @@ void Application::InitializeAudio() {
     BindAudioEventPublishers();
 
     audio_service_.Start();
-    audio_service_.EnableWakeWordDetection(true);
+    if (!Board::GetInstance().IsNonVoiceTerminal()) {
+        audio_service_.EnableWakeWordDetection(true);
+    }
 }
 
 void Application::HandleCloudPushTtsUrl(const std::string& url) {

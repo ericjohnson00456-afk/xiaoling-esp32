@@ -15,6 +15,7 @@
 #include "ui/screens/qrcode/qrcode_presenter.h"
 #include "ui/screens/upgrade/upgrade_presenter.h"
 #include "ui/screens/sd_music_sync/sd_music_sync_presenter.h"
+#include "ui/screens/terminal/terminal_presenter.h"
 #include "ui/themes/lvgl_theme.h"
 #include "ui/ui_manager.h"
 #include "ui/ui_page_ids.h"
@@ -165,7 +166,10 @@ bool Initialize() {
         ui.RegisterScreen(&QrCodePresenter::Screen()) != 0 ||
         ui.RegisterScreen(&UpgradePresenter::Screen()) != 0 ||
         ui.RegisterScreen(&SdMusicSyncPresenter::Screen()) != 0 ||
-        ui.SetDefaultScreen(UI_PAGE_HOME) != 0) {
+        ui.RegisterScreen(&TerminalPresenter::Screen()) != 0 ||
+        ui.SetDefaultScreen(Board::GetInstance().IsNonVoiceTerminal()
+                                ? UI_PAGE_TERMINAL
+                                : UI_PAGE_HOME) != 0) {
         return false;
     }
 
@@ -715,8 +719,9 @@ void DismissImage() {
 
 bool IsHome() {
     auto& manager = UiManager::GetInstance();
-    return manager.lvgl_display() == nullptr ||
-           manager.TopScreenId() == UI_PAGE_HOME;
+    if (manager.lvgl_display() == nullptr) return true;
+    return manager.TopScreenId() ==
+           (Board::GetInstance().IsNonVoiceTerminal() ? UI_PAGE_TERMINAL : UI_PAGE_HOME);
 }
 
 std::vector<std::string> GetEmotionNames() {

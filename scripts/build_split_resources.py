@@ -108,6 +108,10 @@ def main() -> int:
     parser.add_argument("--font-file")
     parser.add_argument("--emoji-dir", help="Optional board-prepared emoji resource directory")
     parser.add_argument("--text-font-file", help="Replace the packaged text font")
+    parser.add_argument("--omit-locales", action="store_true",
+                        help="Omit respak locale audio for boards without audio output")
+    parser.add_argument("--only-respak", action="store_true",
+                        help="Package only respak; board partition table omits other resource partitions")
     wake_word_source = parser.add_mutually_exclusive_group()
     wake_word_source.add_argument("--wake-word-dir")
     wake_word_source.add_argument("--wake-word-file")
@@ -147,17 +151,21 @@ def main() -> int:
         # Prune only the temporary copy. gen_lang.py still needs the source
         # locales for the UI strings compiled into the application.
         locales = respak / "locales"
-        for language in PACKAGED_LANGUAGES:
-            if not (locales / language).is_dir():
-                raise RuntimeError(f"Resource locale not found: {locales / language}")
-        for locale in locales.iterdir():
-            if locale.name not in PACKAGED_LANGUAGES:
-                if locale.is_dir():
-                    shutil.rmtree(locale)
-                else:
-                    locale.unlink()
+        if args.omit_locales:
+            shutil.rmtree(locales, ignore_errors=True)
+            shutil.rmtree(respak / "activation", ignore_errors=True)
+        else:
+            for language in PACKAGED_LANGUAGES:
+                if not (locales / language).is_dir():
+                    raise RuntimeError(f"Resource locale not found: {locales / language}")
+            for locale in locales.iterdir():
+                if locale.name not in PACKAGED_LANGUAGES:
+                    if locale.is_dir():
+                        shutil.rmtree(locale)
+                    else:
+                        locale.unlink()
 
-        relocate_activation_assets(respak / "locales", respak / "activation")
+            relocate_activation_assets(respak / "locales", respak / "activation")
 
         # An explicit board text font replaces the budget-selected font too.
         # Packaging both wastes the small board's limited respak partition.
@@ -169,6 +177,10 @@ def main() -> int:
                 for original in fonts.glob("font_puhui_common_*.bin"):
                     original.unlink()
                 shutil.copy2(font, fonts / font.name)
+
+        if args.only_respak:
+            package(respak, output / "respak.bin", "respak")
+            return 0
 
         copy_tree(source / "tone", tone)
         copy_tree(Path(args.emoji_dir) if args.emoji_dir else source / "emoji", emoji)

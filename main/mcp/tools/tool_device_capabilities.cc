@@ -17,8 +17,10 @@ bool HasScreen() {
     return dynamic_cast<LvglDisplay *>(display) && display->width() > 0 && display->height() >= 16;
 }
 bool HasSpeaker() {
-    auto *codec = Board::GetInstance().GetAudioCodec();
-    return codec && codec->output_sample_rate() > 0;
+    return Board::GetInstance().HasAudioOutput();
+}
+bool HasMicrophone() {
+    return Board::GetInstance().HasAudioInput();
 }
 } // namespace
 extern "C" cJSON *miniapp_capabilities() {
@@ -44,9 +46,8 @@ extern "C" cJSON *miniapp_capabilities() {
                           cJSON_CreateArray());
 #endif
     auto *audio = cJSON_GetObjectItemCaseSensitive(hardware, "audio");
-    auto *codec = Board::GetInstance().GetAudioCodec();
     cJSON_AddBoolToObject(audio, "speaker", HasSpeaker());
-    cJSON_AddBoolToObject(audio, "microphone", codec && codec->input_sample_rate() > 0);
+    cJSON_AddBoolToObject(audio, "microphone", HasMicrophone());
 #if CONFIG_MINIAPP
     if (miniapp_has_led()) {
         auto *leds = cJSON_GetObjectItemCaseSensitive(

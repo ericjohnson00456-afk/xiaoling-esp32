@@ -7,7 +7,10 @@
 #include "system/time_sync.h"
 #include "ui/i18n/lang_config.h"
 #include "ui/ui.h"
+#include "ui/screens/terminal/terminal_presenter.h"
+#include "ota/terminal_ota_policy.h"
 #include "ui/themes/lvgl_theme_setup.h"
+#include "wifi_manager.h"
 
 #include <esp_log.h>
 #include <esp_system.h>
@@ -41,6 +44,17 @@ std::string FormatFirmwareSize(size_t size) {
 }
 
 }  // namespace
+
+bool Application::RequestOtaCheck() {
+    if (!TerminalOtaPolicy::CanRequest(
+            ota_flow_.task_handle != nullptr,
+            GetDeviceState() == kDeviceStateUpgrading,
+            GetDeviceState() == kDeviceStateCheckingUpdate,
+            WifiManager::GetInstance().IsConnected())) return false;
+    ota_flow_.startup_check_started = false;
+    StartOtaFlow();
+    return ota_flow_.task_handle != nullptr;
+}
 
 void Application::StartOtaFlow() {
     // 网络重连也会产生 NetworkConnected 事件，但 OTA 只属于本次上电的
@@ -82,6 +96,15 @@ void Application::CompleteOtaFlow(bool succeeded) {
     ota_flow_.client.reset();
     ota_flow_.succeeded.store(succeeded);
     ota_flow_.completed.store(true);
+    const auto state = GetDeviceState();
+    if (TerminalOtaPolicy::ShouldResetTerminalState(
+            Board::GetInstance().IsNonVoiceTerminal(),
+            state == kDeviceStateCheckingUpdate, state == kDeviceStateUpgrading)) {
+        SetDeviceState(kDeviceStateIdle);
+    }
+    if (Board::GetInstance().IsNonVoiceTerminal()) {
+        TerminalPresenter::RequestRefresh();
+    }
     xEventGroupSetBits(event_group_, MAIN_EVENT_OTA_COMPLETED);
 }
 
@@ -92,7 +115,9 @@ bool Application::HandleOtaConfirmation(bool confirm) {
 
     ESP_LOGI(kTag, "%s pending APP OTA", confirm ? "Confirming" : "Skipping");
     ota_flow_.confirmation_decision.store(confirm ? 1 : -1);
-    audio_player_.Stop(PlaybackEndReason::kCancelled);
+    if (!Board::GetInstance().IsNonVoiceTerminal()) {
+        audio_player_.Stop(PlaybackEndReason::kCancelled);
+    }
     xEventGroupSetBits(event_group_, confirm ? kOtaConfirmStart : kOtaConfirmSkip);
     return true;
 }
@@ -122,6 +147,10 @@ void Application::OtaTask() {
         ESP_LOGE(kTag, "OTA 启动检查失败");
         last_error_message_ = Lang::Strings::SERVER_NOT_CONNECTED;
         CompleteOtaFlow(false);
+        return;
+    }
+    if (Board::GetInstance().IsNonVoiceTerminal()) {
+        CompleteOtaFlow(true);
         return;
     }
 
@@ -345,18 +374,21 @@ bool Application::CheckNewVersion() {
             std::snprintf(confirmation, sizeof(confirmation), Lang::Strings::OTA_CONFIRM,
                           ota_flow_.client->GetFirmwareVersion().c_str(), description.c_str());
         }
-        Ui::SetStatusText(Lang::Strings::OTA_UPGRADE);
-        Ui::SetEmotion("download");
-        Ui::SetChatMessage("system", confirmation);
+        EventBits_t decision_bits = kOtaConfirmStart;
+        if (!TerminalOtaPolicy::AutoConfirmAppUpdate(Board::GetInstance().IsNonVoiceTerminal())) {
+            Ui::SetStatusText(Lang::Strings::OTA_UPGRADE);
+            Ui::SetEmotion("download");
+            Ui::SetChatMessage("system", confirmation);
 
-        ota_flow_.confirmation_decision.store(0);
-        ota_flow_.confirmation_pending.store(true);
-        PlayOtaTone(86, 3);
-        const EventBits_t decision_bits = xEventGroupWaitBits(
-            event_group_, kOtaConfirmStart | kOtaConfirmSkip,
-            pdTRUE, pdFALSE, portMAX_DELAY);
-        ota_flow_.confirmation_pending.store(false);
-        ota_flow_.confirmation_decision.store(0);
+            ota_flow_.confirmation_decision.store(0);
+            ota_flow_.confirmation_pending.store(true);
+            PlayOtaTone(86, 3);
+            decision_bits = xEventGroupWaitBits(
+                event_group_, kOtaConfirmStart | kOtaConfirmSkip,
+                pdTRUE, pdFALSE, portMAX_DELAY);
+            ota_flow_.confirmation_pending.store(false);
+            ota_flow_.confirmation_decision.store(0);
+        }
 
         if ((decision_bits & kOtaConfirmStart) != 0) {
             ESP_LOGI(kTag, "User confirmed APP OTA: %s",
@@ -385,31 +417,40 @@ bool Application::UpgradeFirmware(const std::string& url, const std::string& ver
 
     ESP_LOGI(kTag, "Starting firmware upgrade from URL: %s", url.c_str());
 
+    const bool terminal = board.IsNonVoiceTerminal();
+    const bool show_ui = TerminalOtaPolicy::ShouldShowOtaUi(terminal);
     SetDeviceState(kDeviceStateUpgrading);
-    Ui::SetStatusText(Lang::Strings::OTA_UPGRADE);
-    Ui::SetEmotion("download");
-    Ui::SetChatMessage("system", Lang::Strings::UPGRADING);
-
-    Ui::SetChatMessage("system", std::string(Lang::Strings::NEW_VERSION) + version_info);
-    // 提前显示升级页，避免等待提示音结束后用户才看到进度界面。
-    Ui::ShowUpgradeProgress("APP", 0);
+    if (show_ui) {
+        Ui::SetStatusText(Lang::Strings::OTA_UPGRADE);
+        Ui::SetEmotion("download");
+        Ui::SetChatMessage("system", Lang::Strings::UPGRADING);
+        Ui::SetChatMessage("system", std::string(Lang::Strings::NEW_VERSION) + version_info);
+        // 提前显示升级页，避免等待提示音结束后用户才看到进度界面。
+        Ui::ShowUpgradeProgress("APP", 0);
+    }
     PlayOtaTone(87);
 
     board.SetPowerSaveLevel(PowerSaveLevel::PERFORMANCE);
-    audio_service_.Stop();
+    if (!board.IsNonVoiceTerminal()) {
+        audio_service_.Stop();
+    }
     vTaskDelay(pdMS_TO_TICKS(1000));
 
-    const bool upgrade_success = Ota::Upgrade(url, [](int progress, size_t speed) {
-        Ui::ShowUpgradeProgress("APP", progress, speed);
+    const bool upgrade_success = Ota::Upgrade(url, [show_ui](int progress, size_t speed) {
+        if (show_ui) Ui::ShowUpgradeProgress("APP", progress, speed);
     });
     if (!upgrade_success) {
         ESP_LOGW(kTag, "Firmware download failed; keeping current firmware");
-        audio_service_.Start();
+        if (!board.IsNonVoiceTerminal()) {
+            audio_service_.Start();
+        }
         board.SetPowerSaveLevel(PowerSaveLevel::LOW_POWER);
-        Ui::ShowUpgradeResult(Lang::Strings::UPGRADE_FAILED);
-        Ui::SetChatMessage("system", Lang::Strings::UPGRADE_FAILED);
-        PlayOtaTone(92);
-        Ui::SetEmotion("microchip_ai");
+        if (show_ui) {
+            Ui::ShowUpgradeResult(Lang::Strings::UPGRADE_FAILED);
+            Ui::SetChatMessage("system", Lang::Strings::UPGRADE_FAILED);
+            PlayOtaTone(92);
+            Ui::SetEmotion("microchip_ai");
+        }
         SetDeviceState(kDeviceStateCheckingUpdate);
         return false;
     }
@@ -421,14 +462,17 @@ bool Application::UpgradeFirmware(const std::string& url, const std::string& ver
         // 必须在 esp_restart() 前析构并提交，重启不会执行局部对象析构。
     }
     ESP_LOGI(kTag, "APP OTA success marker committed for next boot");
-    Ui::ShowUpgradeResult(Lang::Strings::UPGRADE_SUCCESSFUL_REBOOTING);
-    Ui::SetChatMessage("system", Lang::Strings::UPGRADE_SUCCESSFUL_REBOOTING);
+    if (show_ui) {
+        Ui::ShowUpgradeResult(Lang::Strings::UPGRADE_SUCCESSFUL_REBOOTING);
+        Ui::SetChatMessage("system", Lang::Strings::UPGRADE_SUCCESSFUL_REBOOTING);
+    }
     vTaskDelay(pdMS_TO_TICKS(1000));
     esp_restart();
     return true;
 }
 
 void Application::PlayOtaTone(uint16_t tone_id, uint8_t repeat_count) {
+    if (Board::GetInstance().IsNonVoiceTerminal()) return;
     for (uint8_t repeat = 0; repeat < repeat_count; ++repeat) {
         if (ota_flow_.confirmation_pending.load() &&
             ota_flow_.confirmation_decision.load() != 0) {

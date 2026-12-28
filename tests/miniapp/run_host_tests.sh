@@ -35,16 +35,38 @@ cc -std=c11 -Wall -Wextra -Werror -Wno-unused-parameter \
     -lm -o "$work_dir/runtime"
 "$work_dir/runtime"
 
+mkdir -p "$work_dir/luaobj"
+for src in "$repo_dir/components/lua/src/"*.c; do
+    cc -std=c11 -O1 -I"$repo_dir/components/lua/src" -c "$src" -o "$work_dir/luaobj/$(basename "$src" .c).o"
+done
+c++ -std=c++17 -Wall -Wextra -Werror -I"$repo_dir/main/miniapp" -I"$repo_dir/components/lua/src" \
+    "$repo_dir/tests/miniapp/test_builtin_apps.cc" "$work_dir/luaobj/"*.o -lm -o "$work_dir/builtin_apps"
+"$work_dir/builtin_apps"
+
 # Run the production flash store against a NOR-flash model, with the actual MD5 implementation.
 mkdir -p "$work_dir/store_include"
-printf '#define CONFIG_MINIAPP 1\n#define CONFIG_MINIAPP_SOURCE_MAX_BYTES 262144\n' > "$work_dir/store_include/sdkconfig.h"
+printf '#define CONFIG_MINIAPP 1\n#define CONFIG_MINIAPP_SOURCE_MAX_BYTES 65536\n' > "$work_dir/store_include/sdkconfig.h"
 for header in esp_crc.h esp_heap_caps.h esp_partition.h; do
     printf '#include "store_host.h"\n' > "$work_dir/store_include/$header"
 done
+printf 'typedef int nvs_handle_t;\n#define ESP_OK 0\n#define NVS_READWRITE 1\nint nvs_open(const char*,int,nvs_handle_t*);\nint nvs_get_u8(nvs_handle_t,const char*,uint8_t*);\nint nvs_set_u8(nvs_handle_t,const char*,uint8_t);\nint nvs_commit(nvs_handle_t);\nvoid nvs_close(nvs_handle_t);\n' > "$work_dir/store_include/nvs.h"
 # OpenSSL only implements the host ROM boundary; production uses esp_rom_md5.
 c++ -std=c++17 -Wall -Wextra -Werror \
     -I"$work_dir/store_include" -I"$repo_dir/tests/host" -I"$repo_dir/tests/miniapp" \
     -I"$repo_dir/main" $(pkg-config --cflags openssl) \
     "$repo_dir/tests/miniapp/test_store.cc" $(pkg-config --libs openssl) -o "$work_dir/store"
 "$work_dir/store"
+c++ -std=c++17 -Wall -Wextra -Werror \
+    -I"$work_dir/store_include" -I"$repo_dir/tests/host" -I"$repo_dir/tests/miniapp" \
+    -I"$repo_dir/main" $(pkg-config --cflags openssl) \
+    "$repo_dir/tests/miniapp/test_terminal_store.cc" $(pkg-config --libs openssl) -o "$work_dir/terminal_store"
+"$work_dir/terminal_store"
+c++ -std=c++17 -Wall -Wextra -Werror \
+    -I"$work_dir/store_include" -I"$repo_dir/tests/host" -I"$repo_dir/tests/miniapp" \
+    -I"$repo_dir/main" $(pkg-config --cflags openssl) \
+    "$repo_dir/tests/miniapp/test_builtin_seed.cc" $(pkg-config --libs openssl) -o "$work_dir/builtin_seed"
+"$work_dir/builtin_seed"
+c++ -std=c++17 -Wall -Wextra -Werror -I"$repo_dir/main" \
+    "$repo_dir/tests/miniapp/test_terminal_ota_policy.cc" -o "$work_dir/terminal_ota_policy"
+"$work_dir/terminal_ota_policy" "$repo_dir/main/application_ota.cc"
 python3 -m unittest discover -s "$repo_dir/tests/miniapp" -p 'test_serial.py'

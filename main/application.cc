@@ -12,6 +12,8 @@
 #include "system/settings.h"
 #include "serial_shell.h"
 #include "ui/ui.h"
+#include "ui/screens/terminal/terminal_presenter.h"
+#include "miniapp/miniapp_builtin.h"
 #include "shell/cmd/kv/kv_user.h"
 #include "event/app_event.h"
 #include "sd_card/sd_music_service.h"
@@ -369,6 +371,27 @@ void Application::Initialize() {
         ESP_LOGW(TAG, "串口 Shell 初始化失败");
     }
 
+    if (board.IsNonVoiceTerminal()) {
+        board.SetNetworkEventCallback([](NetworkEvent event, const std::string&) {
+            if (event == NetworkEvent::Connected || event == NetworkEvent::Disconnected ||
+                event == NetworkEvent::WifiConfigModeExit) {
+                TerminalPresenter::RequestRefresh();
+            }
+        });
+        board.StartNetwork();
+        board.SetPowerSaveLevel(PowerSaveLevel::PERFORMANCE);
+#if CONFIG_MINIAPP
+        miniapp_seed_builtin_apps();
+#endif
+        TerminalPresenter::RequestRefresh();
+        if (GetDeviceState() == kDeviceStateStarting) {
+            SetDeviceState(kDeviceStateCheckingUpdate);
+            SetDeviceState(kDeviceStateIdle);
+        }
+        if (GetDeviceState() != kDeviceStateWifiConfiguring) Ui::NavigateHome();
+        return;
+    }
+
     // 音频模块内部按固定顺序完成订阅、回调绑定和任务启动。
     InitializeAudio();
 
@@ -632,6 +655,10 @@ void Application::ProcessMainEvents(EventBits_t bits) {
 
 void Application::HandleNetworkConnectedEvent() {
     ESP_LOGI(TAG, "Network connected");
+    if (Board::GetInstance().IsNonVoiceTerminal()) {
+        TerminalPresenter::RequestRefresh();
+        return;
+    }
     if (xiaoling_conn_ && !xiaoling_conn_->IsConnected()) {
         ESP_LOGI(TAG, "网络已恢复，请求重新建立小聆 WebSocket");
         xiaoling_conn_->RequestReconnect();
@@ -647,6 +674,10 @@ void Application::HandleNetworkConnectedEvent() {
 }
 
 void Application::HandleNetworkDisconnectedEvent() {
+    if (Board::GetInstance().IsNonVoiceTerminal()) {
+        TerminalPresenter::RequestRefresh();
+        return;
+    }
     const bool play_network_fail_tone =
         network_disconnect_tone_pending_.exchange(false);
     audio_player_.Stop(PlaybackEndReason::kCancelled);
@@ -1788,6 +1819,9 @@ void Application::PlayTone(uint16_t tone_id) {
 }
 
 void Application::PlayPromptTone(uint16_t tone_id) {
+    if (!Board::GetInstance().HasAudioOutput()) {
+        return;
+    }
     const bool intent_already_present =
         intent_manager_.Contains(PlaybackIntentId::kPromptTone);
     if (!intent_manager_.Push(PlaybackIntentId::kPromptTone)) {

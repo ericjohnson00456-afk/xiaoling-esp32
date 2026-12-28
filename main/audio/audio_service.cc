@@ -250,38 +250,60 @@ void AudioService::Start() {
     esp_timer_start_periodic(audio_power_timer_, 1000000);
 
 #if CONFIG_USE_AUDIO_PROCESSOR
-    /* Start the audio input task */
-    xTaskCreatePinnedToCore([](void* arg) {
-        AudioService* audio_service = (AudioService*)arg;
-        audio_service->AudioInputTask();
-        vTaskDelete(NULL);
-    }, "audio_input", 2048 * 3, this, kAudioAlgorithmPriority,
-       &audio_input_task_handle_, 0);
-
-    /* Start the audio output task */
-    xTaskCreate([](void* arg) {
-        AudioService* audio_service = (AudioService*)arg;
-        audio_service->AudioOutputTask();
-        vTaskDelete(NULL);
-    }, "audio_output", 2048 * 2, this, kAudioCodecPriority,
-       &audio_output_task_handle_);
+    constexpr uint32_t kAudioInputStackBytes = 2048 * 3;
 #else
+    constexpr uint32_t kAudioInputStackBytes = 2048 * 2;
+#endif
+    constexpr uint32_t kAudioOutputStackBytes = 2048 * 2;
+    const bool has_psram = heap_caps_get_total_size(MALLOC_CAP_SPIRAM) != 0;
+
     /* Start the audio input task */
-    xTaskCreate([](void* arg) {
-        AudioService* audio_service = (AudioService*)arg;
-        audio_service->AudioInputTask();
-        vTaskDelete(NULL);
-    }, "audio_input", 2048 * 2, this, kAudioAlgorithmPriority,
-       &audio_input_task_handle_);
+    BaseType_t input_result = pdFAIL;
+    if (has_psram) {
+        input_result = xTaskCreatePinnedToCoreWithCaps([](void* arg) {
+            AudioService* audio_service = (AudioService*)arg;
+            audio_service->AudioInputTask();
+            vTaskDeleteWithCaps(nullptr);
+        }, "audio_input", kAudioInputStackBytes, this, kAudioAlgorithmPriority,
+           &audio_input_task_handle_, 0, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
+    }
+    const bool input_stack_external = has_psram && input_result == pdPASS;
+    if (input_result != pdPASS) {
+        audio_input_task_handle_ = nullptr;
+        input_result = xTaskCreatePinnedToCore([](void* arg) {
+            AudioService* audio_service = (AudioService*)arg;
+            audio_service->AudioInputTask();
+            vTaskDelete(NULL);
+        }, "audio_input", kAudioInputStackBytes, this, kAudioAlgorithmPriority,
+           &audio_input_task_handle_, 0);
+    }
+    ESP_LOGI(TAG, "Audio input task stack: %s, bytes=%u",
+             input_stack_external ? "PSRAM" : "internal",
+             static_cast<unsigned>(kAudioInputStackBytes));
 
     /* Start the audio output task */
-    xTaskCreate([](void* arg) {
-        AudioService* audio_service = (AudioService*)arg;
-        audio_service->AudioOutputTask();
-        vTaskDelete(NULL);
-    }, "audio_output", 2048 * 2, this, kAudioCodecPriority,
-       &audio_output_task_handle_);
-#endif
+    BaseType_t output_result = pdFAIL;
+    if (has_psram) {
+        output_result = xTaskCreateWithCaps([](void* arg) {
+            AudioService* audio_service = (AudioService*)arg;
+            audio_service->AudioOutputTask();
+            vTaskDeleteWithCaps(nullptr);
+        }, "audio_output", kAudioOutputStackBytes, this, kAudioCodecPriority,
+           &audio_output_task_handle_, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
+    }
+    const bool output_stack_external = has_psram && output_result == pdPASS;
+    if (output_result != pdPASS) {
+        audio_output_task_handle_ = nullptr;
+        output_result = xTaskCreate([](void* arg) {
+            AudioService* audio_service = (AudioService*)arg;
+            audio_service->AudioOutputTask();
+            vTaskDelete(NULL);
+        }, "audio_output", kAudioOutputStackBytes, this, kAudioCodecPriority,
+           &audio_output_task_handle_);
+    }
+    ESP_LOGI(TAG, "Audio output task stack: %s, bytes=%u",
+             output_stack_external ? "PSRAM" : "internal",
+             static_cast<unsigned>(kAudioOutputStackBytes));
 
     // Queue producers create the Opus task when audio actually needs it.
 

@@ -97,6 +97,7 @@ file(GLOB UI_SOURCES
      "${CMAKE_CURRENT_SOURCE_DIR}/ui/screens/alarm/*.cc"
      "${CMAKE_CURRENT_SOURCE_DIR}/ui/screens/camera_preview/*.cc"
      "${CMAKE_CURRENT_SOURCE_DIR}/ui/screens/qrcode/*.cc"
+     "${CMAKE_CURRENT_SOURCE_DIR}/ui/screens/terminal/*.cc"
      "${CMAKE_CURRENT_SOURCE_DIR}/ui/screens/upgrade/*.cc")
 file(GLOB SD_MUSIC_UI_SOURCES
      "${CMAKE_CURRENT_SOURCE_DIR}/ui/screens/sd_music_sync/*.cc")
@@ -111,7 +112,7 @@ list(APPEND SOURCES ${SHELL_CMD_SOURCES})
 set(INCLUDE_DIRS "." "miniapp"
                  "ui/themes" "ui/utils/font" "ui/utils/image" "ui/utils/emoji" "audio"
                  "player" "player/types" "player/backend" "player/channels" "xiaoling" "xiaoling/session" "xiaoling/conn" "mcp"
-                 "player/intents" "ui" "ui/compat" "ui/widgets" "ui/screens" "ui/screens/home" "ui/screens/alarm" "ui/screens/camera_preview" "ui/screens/qrcode" "ui/screens/upgrade"
+                 "player/intents" "ui" "ui/compat" "ui/widgets" "ui/screens" "ui/screens/home" "ui/screens/alarm" "ui/screens/camera_preview" "ui/screens/qrcode" "ui/screens/terminal" "ui/screens/upgrade"
                  "alarm" "camera" "sd_card" "ui/screens/sd_music_sync"
                   "system" "resource" "shell" "ota" "event")
 
@@ -191,6 +192,10 @@ elseif(CONFIG_BOARD_TYPE_CHD_ESP32S3_EYE)
     set(BUILTIN_TEXT_FONT font_puhui_basic_16_4)
     set(BUILTIN_ICON_FONT font_awesome_16_4)
     set(DEFAULT_EMOJI_COLLECTION twemoji_64)
+elseif(CONFIG_BOARD_TYPE_XIAOMIAO_ESP32)
+    set(BOARD_DIR "xiaomiao/xiaomiao")
+    set(BUILTIN_TEXT_FONT font_puhui_basic_14_1)
+    set(BUILTIN_ICON_FONT font_awesome_14_1)
 elseif(CONFIG_BOARD_TYPE_DF_K10)
     set(BOARD_DIR "dfrobot/df-k10")
     set(BUILTIN_TEXT_FONT font_puhui_basic_20_4)
@@ -1440,8 +1445,13 @@ function(build_split_resources)
          "${CMAKE_CURRENT_SOURCE_DIR}/resource/assets/respak/*"
          "${CMAKE_CURRENT_SOURCE_DIR}/resource/assets/tone/*"
          "${CMAKE_CURRENT_SOURCE_DIR}/resource/assets/emoji/*")
+    if(XIAOLING_RESOURCE_ONLY_RESPAK)
+        set(SPLIT_OUTPUTS ${SPLIT_RESPAK})
+    else()
+        set(SPLIT_OUTPUTS ${SPLIT_RESPAK} ${SPLIT_TONE} ${SPLIT_EMOJI} ${SPLIT_WAKE_WORD})
+    endif()
     add_custom_command(
-        OUTPUT ${SPLIT_RESPAK} ${SPLIT_TONE} ${SPLIT_EMOJI} ${SPLIT_WAKE_WORD}
+        OUTPUT ${SPLIT_OUTPUTS}
         COMMAND python ${PROJECT_DIR}/scripts/build_split_resources.py
                 --resource-root "${CMAKE_CURRENT_SOURCE_DIR}/resource/assets"
                 --output-dir "${SPLIT_OUTPUT_DIR}"
@@ -1453,12 +1463,13 @@ function(build_split_resources)
                 ${SPLIT_BOARD_DEPENDS}
         COMMENT "Building split respak/tone/emoji resource images"
         VERBATIM)
-    add_custom_target(generated_split_resources ALL
-                      DEPENDS ${SPLIT_RESPAK} ${SPLIT_TONE} ${SPLIT_EMOJI} ${SPLIT_WAKE_WORD})
+    add_custom_target(generated_split_resources ALL DEPENDS ${SPLIT_OUTPUTS})
     esptool_py_flash_to_partition(flash "respak" "${SPLIT_RESPAK}")
-    esptool_py_flash_to_partition(flash "tone" "${SPLIT_TONE}")
-    esptool_py_flash_to_partition(flash "emoji" "${SPLIT_EMOJI}")
-    esptool_py_flash_to_partition(flash "wake_word" "${SPLIT_WAKE_WORD}")
+    if(NOT XIAOLING_RESOURCE_ONLY_RESPAK)
+        esptool_py_flash_to_partition(flash "tone" "${SPLIT_TONE}")
+        esptool_py_flash_to_partition(flash "emoji" "${SPLIT_EMOJI}")
+        esptool_py_flash_to_partition(flash "wake_word" "${SPLIT_WAKE_WORD}")
+    endif()
     message(STATUS "Split resource flashing configured")
 endfunction()
 

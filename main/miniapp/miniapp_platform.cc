@@ -128,8 +128,7 @@ extern "C" bool miniapp_has_screen() {
            miniapp_screen_width() > 0 && miniapp_screen_height() >= 16;
 }
 extern "C" bool miniapp_has_speaker() {
-    auto *codec = Board::GetInstance().GetAudioCodec();
-    return codec && codec->output_sample_rate() > 0;
+    return Board::GetInstance().HasAudioOutput();
 }
 extern "C" bool miniapp_has_led() {
     return Board::GetInstance().GetLed()->SupportsMiniapp();
@@ -147,8 +146,9 @@ extern "C" bool miniapp_platform_alarm() {
     return AlarmService::GetInstance().IsRinging();
 }
 extern "C" bool miniapp_platform_can_reopen() {
-    return !miniapp_platform_alarm() &&
-           Application::GetInstance().GetDeviceState() == kDeviceStateIdle && Ui::IsHome();
+    if (miniapp_platform_alarm() || !Ui::IsHome()) return false;
+    if (Board::GetInstance().IsNonVoiceTerminal()) return true;
+    return Application::GetInstance().GetDeviceState() == kDeviceStateIdle;
 }
 extern "C" bool miniapp_platform_busy() {
     return SystemBusy() || speech_owner.load();
