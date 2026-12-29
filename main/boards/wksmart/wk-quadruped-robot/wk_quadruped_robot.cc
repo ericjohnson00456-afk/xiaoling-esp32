@@ -5,13 +5,11 @@
 #include <esp_lcd_panel_vendor.h>
 #include <esp_log.h>
 
-#include "application.h"
-#include "assets/lang_config.h"
+#include "ui/i18n/lang_config.h"
 #include "button.h"
 #include "codecs/no_audio_codec.h"
 #include "config.h"
 #include "display/lcd_display.h"
-#include "led/single_led.h"
 #include "wifi_board.h"
 
 #define TAG "wkQuadrupedRobot"
@@ -75,14 +73,7 @@ private:
     }
 
     void InitializeButtons() {
-        boot_button_.OnClick([this]() {
-            auto& app = Application::GetInstance();
-            if (app.GetDeviceState() == kDeviceStateStarting) {
-                EnterWifiConfigMode();
-                return;
-            }
-            app.ToggleChatState();
-        });
+        boot_button_.BindSystemActions();
 
         volume_up_button_.OnClick([this]() {
             auto codec = GetAudioCodec();
@@ -137,11 +128,6 @@ public:
 
         InitializeButtons();
         InitializeTools();
-    }
-
-    virtual Led* GetLed() override {
-        static SingleLed led(BUILTIN_LED_GPIO);
-        return &led;
     }
 
     virtual AudioCodec* GetAudioCodec() override {
