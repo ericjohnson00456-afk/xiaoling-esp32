@@ -1,9 +1,11 @@
 #include "rndis_board.h"
-#include "display.h"
+#include "display/display.h"
+#include "codecs/audio_codec.h"
+#include <cJSON.h>
+#include <nvs_flash.h>
 #include "application.h"
 #include "system_info.h"
 #include "settings.h"
-#include "assets/lang_config.h"
 
 #include <freertos/FreeRTOS.h>
 #include <freertos/task.h>

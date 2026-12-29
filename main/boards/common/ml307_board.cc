@@ -1,13 +1,16 @@
 #include "ml307_board.h"
 
-#include "audio_codec.h"
-#include "display.h"
+#include <cJSON.h>
+
+#include "codecs/audio_codec.h"
+#include "display/display.h"
 
 #include <esp_log.h>
 #include <esp_timer.h>
 #include <freertos/FreeRTOS.h>
 #include <freertos/task.h>
-#include <material_symbols.h>
+#include <font_awesome.h>
+#include <opus_encoder.h>
 #include <utility>
 
 static const char *TAG = "Ml307Board";
@@ -72,8 +75,16 @@ void Ml307Board::NetworkTask() {
     int detect_retries = 0;
     while (detect_retries < MODEM_DETECT_MAX_RETRIES) {
         auto detected = AtModem::Detect(tx_pin_, rx_pin_, dtr_pin_, 921600);
+#if CONFIG_IDF_TARGET_ESP32
+        modem_ = std::move(detected);
+#else
         if (detected) {
             modem_ = std::move(*detected);
+        } else {
+            ESP_LOGW(TAG, "Modem detection failed: %s", detected.error().ToString().c_str());
+        }
+#endif
+        if (modem_ != nullptr) {
             break;
         }
         detect_retries++;
@@ -87,7 +98,6 @@ void Ml307Board::NetworkTask() {
     }
 
     ESP_LOGI(TAG, "Modem detected successfully");
-    // modem_->GetAtUart()->SetDebug(true);
 
     // Set up network state change callback
     // Note: Don't call GetCarrierName() here as it sends AT command and will block ReceiveTask
@@ -148,30 +158,29 @@ NetworkInterface* Ml307Board::GetNetwork() {
 
 const char* Ml307Board::GetNetworkStateIcon() {
     if (modem_ == nullptr || !modem_->network_ready()) {
-        return MATERIAL_SYMBOLS_ANDROID_CELL_4_BAR_OFF;
+        return FONT_AWESOME_SIGNAL_OFF;
     }
     int csq = modem_->GetCsq();
     if (csq == -1) {
-        return MATERIAL_SYMBOLS_ANDROID_CELL_4_BAR_OFF;
+        return FONT_AWESOME_SIGNAL_OFF;
     } else if (csq >= 0 && csq <= 9) {
-        return MATERIAL_SYMBOLS_SIGNAL_CELLULAR_ALT_1_BAR;
+        return FONT_AWESOME_SIGNAL_WEAK;
     } else if (csq >= 10 && csq <= 14) {
-        return MATERIAL_SYMBOLS_SIGNAL_CELLULAR_ALT_2_BAR;
+        return FONT_AWESOME_SIGNAL_FAIR;
     } else if (csq >= 15 && csq <= 19) {
-        return MATERIAL_SYMBOLS_SIGNAL_CELLULAR_ALT;
+        return FONT_AWESOME_SIGNAL_GOOD;
     } else if (csq >= 20 && csq <= 31) {
-        return MATERIAL_SYMBOLS_ANDROID_CELL_4_BAR;
+        return FONT_AWESOME_SIGNAL_STRONG;
     }
 
     ESP_LOGW(TAG, "Invalid CSQ: %d", csq);
-    return MATERIAL_SYMBOLS_ANDROID_CELL_4_BAR_OFF;
+    return FONT_AWESOME_SIGNAL_OFF;
 }
 
 std::string Ml307Board::GetBoardJson() {
     // Set the board type for OTA
     std::string board_json = std::string("{\"type\":\"" BOARD_TYPE "\",");
     board_json += "\"name\":\"" BOARD_NAME "\",";
-    board_json += "\"manufacturer\":\"" BOARD_MANUFACTURER "\",";
     board_json += "\"revision\":\"" + modem_->GetModuleRevision() + "\",";
     board_json += "\"carrier\":\"" + modem_->GetCarrierName() + "\",";
     board_json += "\"csq\":\"" + std::to_string(modem_->GetCsq()) + "\",";
@@ -189,7 +198,7 @@ void Ml307Board::SetPowerSaveLevel(PowerSaveLevel level) {
 std::string Ml307Board::GetDeviceStatusJson() {
     /*
      * 返回设备状态JSON
-     * 
+     *
      * 返回的JSON结构如下：
      * {
      *     "audio_speaker": {
