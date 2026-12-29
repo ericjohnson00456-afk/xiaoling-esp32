@@ -1,11 +1,20 @@
 {
     "manufacturer": "waveshare",
     "type": "esp32-s3-touch-lcd-1.85c",
+    "display_shape": "round",
     "target": "esp32s3",
     "builds": [
         {
             "name": "esp32-s3-touch-lcd-1.85c",
-            "sdkconfig_append": []
+            "sdkconfig_append": [
+                "CONFIG_WAVESHARE_1_85C_V1=y"
+            ]
+        },
+        {
+            "name": "esp32-s3-touch-lcd-1.85c-v2",
+            "sdkconfig_append": [
+                "CONFIG_WAVESHARE_1_85C_V2=y"
+            ]
         }
     ]
 }
