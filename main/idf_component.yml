@@ -97,7 +97,10 @@ dependencies:
   esp_lvgl_port: ~2.9.0
   espressif/esp_io_expander_tca95xx_16bit: ^2.0.0
   espressif2022/image_player: ^1.1.1
-  espressif/adc_mic: ^0.2.1
+  espressif/adc_mic:
+    version: ^0.2.1
+    rules:
+    - if: target == esp32c3
   espressif/esp_mmap_assets: '>=1.2'
   txp666/otto-emoji-gif-component:
     version: ^1.0.3
