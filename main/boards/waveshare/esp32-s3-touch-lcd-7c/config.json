@@ -8,7 +8,9 @@
             "sdkconfig_append": [
                 "CONFIG_BOARD_TYPE_WAVESHARE_ESP32_S3_TOUCH_LCD_7C=y",
                 "CONFIG_ESPTOOLPY_FLASHSIZE_32MB=y",
-                "CONFIG_PARTITION_TABLE_CUSTOM_FILENAME=\"partitions/v2/32m.csv\"",
+                "CONFIG_PARTITION_TABLE_CUSTOM_FILENAME=\"partitions/v2/32m_voice.csv\"",
+                "CONFIG_IDF_EXPERIMENTAL_FEATURES=y",
+                "CONFIG_BOOTLOADER_CACHE_32BIT_ADDR_QUAD_FLASH=y",
                 "CONFIG_USE_DEVICE_AEC=y",
                 "CONFIG_SPIRAM_FETCH_INSTRUCTIONS=y",
                 "CONFIG_SPIRAM_RODATA=y"
