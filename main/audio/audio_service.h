@@ -151,7 +151,7 @@ public:
     void SetMicroWakeWordModel(const void* model_data, size_t model_size,
                                const std::string& wake_word,
                                const MicroWakeWordConfig& config);
-#else // !CONFIG_USE_MICRO_WAKE_WORD
+#elif !CONFIG_WAKE_WORD_DISABLED
     void SetModelsList(srmodel_list_t* models_list);
 #endif // CONFIG_USE_MICRO_WAKE_WORD
 

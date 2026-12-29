@@ -1056,13 +1056,13 @@ endif()
 if(CONFIG_USE_MICRO_WAKE_WORD)
     list(APPEND SOURCES "audio/wake_words/micro_wake_word.cc")
     list(APPEND SOURCES "audio/wake_words/micro_wake_word/streaming_model.cc")
-else() # CONFIG_USE_MICRO_WAKE_WORD
-if(CONFIG_IDF_TARGET_ESP32S3 OR CONFIG_IDF_TARGET_ESP32P4)
-    list(APPEND SOURCES "audio/wake_words/afe_wake_word.cc")
-    list(APPEND SOURCES "audio/wake_words/custom_wake_word.cc")
-else()
-    list(APPEND SOURCES "audio/wake_words/esp_wake_word.cc")
-endif()
+elseif(NOT CONFIG_WAKE_WORD_DISABLED)
+    if(CONFIG_IDF_TARGET_ESP32S3 OR CONFIG_IDF_TARGET_ESP32P4)
+        list(APPEND SOURCES "audio/wake_words/afe_wake_word.cc")
+        list(APPEND SOURCES "audio/wake_words/custom_wake_word.cc")
+    else()
+        list(APPEND SOURCES "audio/wake_words/esp_wake_word.cc")
+    endif()
 endif() # CONFIG_USE_MICRO_WAKE_WORD
 
 # Select language directory according to Kconfig

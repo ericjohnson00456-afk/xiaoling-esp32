@@ -182,8 +182,10 @@ bool Application::CheckAssetsVersion() {
          ota_flow_.client->GetToneResource()},
         {Ota::Resource::Emoji, "emoji", Lang::Strings::UPDATING_EMOJI_RESOURCE,
          ota_flow_.client->GetEmojiResource()},
+#if !CONFIG_WAKE_WORD_DISABLED
         {Ota::Resource::WakeWord, "wake_word", Lang::Strings::UPDATING_WAKE_WORD_RESOURCE,
          ota_flow_.client->GetWakeWordResource()},
+#endif
     };
 
     bool downloaded = false;

@@ -26,7 +26,7 @@
 #if CONFIG_USE_MICRO_WAKE_WORD
 #include "wake_words/micro_wake_word.h"
 #include "wake_words/micro_wake_word/model_wake_word.h"
-#else // CONFIG_USE_MICRO_WAKE_WORD
+#elif !CONFIG_WAKE_WORD_DISABLED
 #if CONFIG_IDF_TARGET_ESP32S3 || CONFIG_IDF_TARGET_ESP32P4
 #include "wake_words/afe_wake_word.h"
 #include "wake_words/custom_wake_word.h"
@@ -158,10 +158,12 @@ void AudioService::Initialize(AudioCodec* codec) {
     codec_ = codec;
     codec_->Start();
 
+#if !CONFIG_WAKE_WORD_DISABLED
     // ESP-SR 会把模型列表交给 AFE；MicroWakeWord 则只创建独立的唤醒对象。
     if (!LoadWakeWordResources()) {
         ESP_LOGW(TAG, "Failed to configure wake-word model from resource table");
     }
+#endif
 
     /* Setup the audio codec */
     opus_encoder_ = std::make_unique<OpusWbEncoder>(16000, 1, OPUS_FRAME_DURATION_MS);
@@ -2402,6 +2404,8 @@ bool AudioService::LoadWakeWordResources() {
     }
     ESP_LOGW(TAG, "The wake_word descriptor or TFLite model is missing");
     return false;
+#elif CONFIG_WAKE_WORD_DISABLED
+    return false;
 #else
     // 每次调用都先释放旧实现，便于 OTA 后直接重新读取资源。
     EnableWakeWordDetection(false);
@@ -2461,7 +2465,7 @@ void AudioService::SetMicroWakeWordModel(const void* model_data, size_t model_si
         }
     });
 }
-#else // !CONFIG_USE_MICRO_WAKE_WORD
+#elif !CONFIG_WAKE_WORD_DISABLED
 // ESP-SR 分支按模型包内容选择对应唤醒实现。
 void AudioService::SetModelsList(srmodel_list_t* models_list) {
     EnableWakeWordDetection(false);
@@ -2497,7 +2501,7 @@ void AudioService::SetModelsList(srmodel_list_t* models_list) {
 #endif // CONFIG_USE_MICRO_WAKE_WORD
 
 bool AudioService::IsAfeWakeWord() {
-#if CONFIG_USE_MICRO_WAKE_WORD
+#if CONFIG_USE_MICRO_WAKE_WORD || CONFIG_WAKE_WORD_DISABLED
     return false;
 #else // CONFIG_USE_MICRO_WAKE_WORD
 #if CONFIG_IDF_TARGET_ESP32S3 || CONFIG_IDF_TARGET_ESP32P4
