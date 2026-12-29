@@ -51,7 +51,7 @@ dependencies:
   78/uart-eth-modem:
     version: ~0.7.2
     rules:
-    - if: target == esp32s3 && $CONFIG{BOARD_TYPE_BREAD_COMPACT_NT26} == True
+    - if: target == esp32s3
   78/xiaozhi-fonts: ~1.5.5
   espressif/led_strip: ~3.0.1
   espressif/esp_codec_dev: ~1.6.2
@@ -82,7 +82,7 @@ dependencies:
   espressif/esp_lcd_st77922:
     version: ^2.0.2
     rules:
-    - if: target == esp32s3 && $CONFIG{BOARD_TYPE_LCDWIKI_ES3C35P} == True
+    - if: target == esp32s3
   espressif/esp_lcd_touch_ft5x06: ^1.1.1
   espressif/esp_lcd_touch_gt911: ^1
   espressif/esp_lcd_touch_gt1151: ^1
@@ -188,12 +188,12 @@ dependencies:
   espressif/iot_usbh_rndis:
     version: ^0.3.1
     rules:
-    - if: target == esp32s3 && $CONFIG{BOARD_TYPE_ESP32_S3_KORVO_2_V3_RNDIS} == True
+    - if: target == esp32s3
   esphome/esp-hub75:
     version: ^0.3.6
     rules:
-    - if: target == esp32s3 && $CONFIG{BOARD_TYPE_WAVESHARE_ESP32_S3_RGB_MATRIX} == True
+    - if: target == esp32s3
   cube32esp/xpowerslib:
     version: ^0.3.3
     rules:
-    - if: target == esp32c5 && $CONFIG{BOARD_TYPE_WAVESHARE_ESP32_C5_TOUCH_LCD_3_5} == True
+    - if: target == esp32c5
