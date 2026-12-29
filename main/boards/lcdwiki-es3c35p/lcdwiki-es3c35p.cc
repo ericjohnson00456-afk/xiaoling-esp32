@@ -4,6 +4,7 @@
 #include "application.h"
 #include "button.h"
 #include "config.h"
+#include "qspi_panel_io.h"
 #include "mcp_server.h"
 #include "led/single_led.h"
 
@@ -227,7 +228,7 @@ private:
         esp_lcd_panel_handle_t panel = nullptr;
 
         ESP_LOGI(TAG, "Install QSPI panel IO");
-        esp_lcd_panel_io_spi_config_t io_config = ST77922_PANEL_IO_QSPI_CONFIG(DISPLAY_CS_PIN, NULL, NULL);
+        esp_lcd_panel_io_spi_config_t io_config = MakeQspiPanelIoConfig(DISPLAY_CS_PIN);
         io_config.pclk_hz = 80 * 1000 * 1000;
         ESP_ERROR_CHECK(esp_lcd_new_panel_io_spi(SPI2_HOST, &io_config, &panel_io));
 

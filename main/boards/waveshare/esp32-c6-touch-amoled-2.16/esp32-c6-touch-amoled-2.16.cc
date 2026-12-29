@@ -7,6 +7,7 @@
 #include "button.h"
 #include "codecs/box_audio_codec.h"
 #include "config.h"
+#include "qspi_panel_io.h"
 #include "i2c_device.h"
 #include "led/single_led.h"
 #include "mcp_server.h"
@@ -225,8 +226,7 @@ private:
 
         // 液晶屏控制IO初始化
         ESP_LOGD(TAG, "Install panel IO");
-        esp_lcd_panel_io_spi_config_t io_config =
-            SH8601_PANEL_IO_QSPI_CONFIG(LCD_CS, nullptr, nullptr);
+        esp_lcd_panel_io_spi_config_t io_config = MakeQspiPanelIoConfig(LCD_CS);
         ESP_ERROR_CHECK(esp_lcd_new_panel_io_spi(SPI2_HOST, &io_config, &panel_io));
 
         // 初始化液晶屏驱动芯片

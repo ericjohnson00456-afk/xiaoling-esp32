@@ -8,6 +8,7 @@
 #include "led/single_led.h"
 #include "mcp_server.h"
 #include "config.h"
+#include "qspi_panel_io.h"
 #include "power_save_timer.h"
 #include "axp2101.h"
 #include "i2c_device.h"
@@ -280,10 +281,7 @@ private:
 
         // 液晶屏控制IO初始化
         ESP_LOGD(TAG, "Install panel IO");
-        esp_lcd_panel_io_spi_config_t io_config = CO5300_PANEL_IO_QSPI_CONFIG(
-            EXAMPLE_PIN_NUM_LCD_CS,
-            nullptr,
-            nullptr);
+        esp_lcd_panel_io_spi_config_t io_config = MakeQspiPanelIoConfig(EXAMPLE_PIN_NUM_LCD_CS);
         ESP_ERROR_CHECK(esp_lcd_new_panel_io_spi(SPI2_HOST, &io_config, &panel_io));
 
         // 初始化液晶屏驱动芯片
@@ -332,8 +330,6 @@ private:
         esp_lcd_panel_io_handle_t tp_io_handle = NULL;
         esp_lcd_panel_io_i2c_config_t tp_io_config = {
             .dev_addr = ESP_LCD_TOUCH_IO_I2C_CST816S_ADDRESS,
-            .on_color_trans_done = 0,
-            .user_ctx = 0,
             .control_phase_bytes = 1,
             .dc_bit_offset = 0,
             .lcd_cmd_bits = 8,

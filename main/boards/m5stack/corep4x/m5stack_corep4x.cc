@@ -152,10 +152,6 @@ public:
             lv_display_set_rotation(display_, LV_DISPLAY_ROTATION_180);
             Unlock();
         }
-    }
-
-    void SetupUI() override {
-        MipiLcdDisplay::SetupUI();
         DisplayLockGuard lock(this);
 
         // The stock chat UI has no touch action. Register the screen and its

@@ -123,8 +123,6 @@ private:
 
         esp_lcd_panel_io_i2c_config_t tp_io_config = {
             .dev_addr = ESP_LCD_TOUCH_IO_I2C_CST816S_ADDRESS,
-            .on_color_trans_done = 0,
-            .user_ctx = 0,
             .control_phase_bytes = 1,
             .dc_bit_offset = 0,
             .lcd_cmd_bits = 8,
