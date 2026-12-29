@@ -15,7 +15,7 @@
 #include <freertos/task.h>
 #include <freertos/semphr.h>
 
-#include "lcd_display.h"
+#include "display/lcd_display.h"
 
 typedef enum {
     DRIVER_COLOR_WHITE  = 0xff,

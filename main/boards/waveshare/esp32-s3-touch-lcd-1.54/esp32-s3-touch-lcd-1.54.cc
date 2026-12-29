@@ -18,7 +18,7 @@
 #include <esp_timer.h>
 
 #include "power_save_timer.h"
-#include "assets/lang_config.h"
+#include "ui/i18n/lang_config.h"
 
 #include <esp_lcd_touch_cst816s.h>
 #include <esp_lvgl_port.h>

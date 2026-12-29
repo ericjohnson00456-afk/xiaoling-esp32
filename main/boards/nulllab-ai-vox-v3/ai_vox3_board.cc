@@ -5,7 +5,7 @@
 #include <wifi_station.h>
 
 #include "application.h"
-#include "assets/lang_config.h"
+#include "ui/i18n/lang_config.h"
 #include "button.h"
 #include "config.h"
 #include "display/lcd_display.h"

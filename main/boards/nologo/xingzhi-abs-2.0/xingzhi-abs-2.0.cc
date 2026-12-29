@@ -13,7 +13,7 @@
 #include "power_manager.h"
 #include "power_save_timer.h"
 #include "led/single_led.h"
-#include "assets/lang_config.h"
+#include "ui/i18n/lang_config.h"
 #include <driver/rtc_io.h>
 #include <esp_sleep.h>
 #include "esp_private/sdmmc_common.h"

@@ -5,7 +5,7 @@
 // #include "display/no_display.h"
 #include "button.h"
 
-#include "esp_video.h"
+#include "esp32_camera.h"
 #include "esp_video_init.h"
 #include "esp_cam_sensor_xclk.h"
 
@@ -92,7 +92,7 @@ private:
     i2c_master_bus_handle_t i2c_bus_;
     Button boot_button_;
     LcdDisplay *display_;
-    EspVideo* camera_ = nullptr;
+    Esp32Camera* camera_ = nullptr;
 
 
     esp_err_t i2c_device_probe(uint8_t addr) {
@@ -478,7 +478,7 @@ private:
             .csi      = &base_csi_config,
         };
 
-        camera_ = new EspVideo(cam_config);
+        camera_ = new Esp32Camera(cam_config);
     }
     void InitializeButtons() {
         boot_button_.OnClick([this]() {

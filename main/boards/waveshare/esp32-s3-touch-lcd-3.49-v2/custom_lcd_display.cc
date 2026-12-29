@@ -1,12 +1,12 @@
 #include "custom_lcd_display.h"
 
-#include "lcd_display.h"
+#include "display/lcd_display.h"
 
 #include <vector>
 #include <esp_log.h>
 #include <esp_err.h>
 #include <esp_lvgl_port.h>
-#include "assets/lang_config.h"
+#include "ui/i18n/lang_config.h"
 #include <cstring>
 #include "settings.h"
 

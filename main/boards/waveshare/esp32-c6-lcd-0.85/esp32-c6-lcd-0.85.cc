@@ -18,7 +18,7 @@
 #include "power_save_timer.h"
 #include "led/circular_strip.h"
 #include "led_strip_control.h"
-#include "assets/lang_config.h"
+#include "ui/i18n/lang_config.h"
 
 #define TAG "waveshare_c6_lcd_0_85"
 

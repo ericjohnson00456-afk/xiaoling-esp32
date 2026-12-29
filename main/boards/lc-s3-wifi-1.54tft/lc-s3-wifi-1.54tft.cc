@@ -1,5 +1,5 @@
 #include "application.h"
-#include "assets/lang_config.h"
+#include "ui/i18n/lang_config.h"
 #include "button.h"
 #include "codecs/es8311_audio_codec.h"
 #include "config.h"

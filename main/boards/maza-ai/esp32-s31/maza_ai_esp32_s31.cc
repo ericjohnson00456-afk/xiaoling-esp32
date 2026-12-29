@@ -8,7 +8,7 @@
 #include "lvgl.h"
 #include "mcp_server.h"
 #include "led/single_led.h"
-#include "assets/lang_config.h"
+#include "ui/i18n/lang_config.h"
 
 #include <esp_log.h>
 #include <driver/i2c_master.h>

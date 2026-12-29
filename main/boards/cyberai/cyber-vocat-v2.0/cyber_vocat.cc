@@ -3,13 +3,12 @@
 #include "button.h"
 #include "codecs/box_audio_codec.h"
 #include "config.h"
-#include "display/emote_display.h"
 #if CONFIG_USE_EMOTE_MESSAGE_STYLE
 #include <esp_heap_caps.h>
 #include "../common/dma_panel.h"
 #endif
 #include "display/lcd_display.h"
-#include "esp_video.h"
+#include "esp32_camera.h"
 #include "wifi_board.h"
 
 #include <esp_log.h>
@@ -502,7 +501,7 @@ private:
     std::unique_ptr<cyberai::DmaPanel> display_dma_panel_;
 #endif
     PwmBacklight* backlight_ = nullptr;
-    EspVideo* camera_ = nullptr;
+    Esp32Camera* camera_ = nullptr;
     TaskHandle_t charge_task_handle_ = nullptr;
     TaskHandle_t touch_task_handle_ = nullptr;
     TaskHandle_t imu_task_handle_ = nullptr;
@@ -990,7 +989,7 @@ private:
             .usb_uvc = &usb_uvc_config,
         };
 
-        camera_ = new EspVideo(video_config);
+        camera_ = new Esp32Camera(video_config);
     }
 #endif  // CONFIG_ESP_VIDEO_ENABLE_USB_UVC_VIDEO_DEVICE
 
@@ -1019,7 +1018,7 @@ public:
         delete charge_;
         delete cst816s_;
         delete display_;
-        // Note: backlight_ (PwmBacklight) and camera_ (EspVideo) are not deleted here
+        // Note: backlight_ (PwmBacklight) and camera_ (Esp32Camera) are not deleted here
         // because their base classes (Backlight, Camera) don't have virtual destructors.
         // Since CyberVocat is a singleton that lives for the device lifetime, this is acceptable.
 

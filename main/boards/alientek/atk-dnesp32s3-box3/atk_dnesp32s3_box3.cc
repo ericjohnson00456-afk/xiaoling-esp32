@@ -1,5 +1,5 @@
 #include "wifi_board.h"
-#include "audio_codec.h"
+#include "codecs/audio_codec.h"
 #include "codecs/es8311_audio_codec.h"
 #include "codecs/box_audio_codec.h"
 #include "codecs/no_audio_codec.h"
@@ -10,7 +10,7 @@
 #include "led/single_led.h"
 
 #include "i2c_device.h"
-#include "esp_video.h"
+#include "esp32_camera.h"
 #include <wifi_station.h>
 #include <esp_log.h>
 #include <driver/i2c_master.h>
@@ -25,7 +25,7 @@
 #include <driver/rtc_io.h>
 #include <esp_sleep.h>
 #include "esp_io_expander_tca95xx_16bit.h"
-#include "assets/lang_config.h"
+#include "ui/i18n/lang_config.h"
 #include <driver/spi_common.h>
 
 #define TAG "atk_dnesp32s3_box3"
@@ -37,7 +37,7 @@ class atk_dnesp32s3_box3 : public WifiBoard {
 private:
     i2c_master_bus_handle_t i2c_bus_;
     LcdDisplay* display_;
-    EspVideo* camera_;
+    Esp32Camera* camera_;
     static atk_dnesp32s3_box3* instance_;
     esp_io_expander_handle_t io_exp_handle;
     button_handle_t btns;
@@ -398,7 +398,7 @@ private:
             .dvp = &dvp_config,
         };
 
-        camera_ = new EspVideo(video_config);
+        camera_ = new Esp32Camera(video_config);
     }
 
 public:

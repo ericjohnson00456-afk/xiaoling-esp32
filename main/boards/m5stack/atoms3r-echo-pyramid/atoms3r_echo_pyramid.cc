@@ -4,9 +4,9 @@
 #include "button.h"
 #include "config.h"
 #include "i2c_device.h"
-#include "audio_codec.h"
+#include "codecs/audio_codec.h"
 #include "led/led.h"
-#include "assets/lang_config.h"
+#include "ui/i18n/lang_config.h"
 
 #include <driver/gpio.h>
 #include <driver/spi_master.h>

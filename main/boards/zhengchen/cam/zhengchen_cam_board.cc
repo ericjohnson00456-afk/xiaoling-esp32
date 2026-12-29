@@ -7,7 +7,7 @@
 #include "config.h"
 #include "i2c_device.h"
 #include "esp32_camera.h"
-#include "assets/lang_config.h"
+#include "ui/i18n/lang_config.h"
 
 #include <esp_log.h>
 #include <esp_lcd_panel_vendor.h>

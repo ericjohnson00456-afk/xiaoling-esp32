@@ -4,7 +4,7 @@
 #include "application.h"
 #include "button.h"
 #include "config.h"
-#include "assets/lang_config.h"
+#include "ui/i18n/lang_config.h"
 #include "cw2017_battery_monitor.h"
 
 #include <esp_log.h>

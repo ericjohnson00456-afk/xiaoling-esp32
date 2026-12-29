@@ -1,7 +1,7 @@
 #ifndef _CARDPUTER_AUDIO_CODEC_H
 #define _CARDPUTER_AUDIO_CODEC_H
 
-#include "audio_codec.h"
+#include "codecs/audio_codec.h"
 
 #include <driver/gpio.h>
 #include <driver/i2s_pdm.h>

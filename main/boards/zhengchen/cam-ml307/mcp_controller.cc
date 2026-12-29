@@ -9,7 +9,7 @@
 #include "mcp_server.h"
 #include "sdkconfig.h"
 #include "settings.h"
-#include "display.h"
+#include "display/display.h"
 
 #define TAG "MCPController"
 

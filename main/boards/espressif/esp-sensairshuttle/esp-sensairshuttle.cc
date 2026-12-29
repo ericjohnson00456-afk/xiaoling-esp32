@@ -17,9 +17,8 @@
 #include <esp_lcd_panel_ops.h>
 #include "esp_lcd_ili9341.h"
 
-#include "display/emote_display.h"
 
-#include "assets/lang_config.h"
+#include "ui/i18n/lang_config.h"
 #include "anim_player.h"
 #include "led_strip.h"
 #include "driver/rmt_tx.h"

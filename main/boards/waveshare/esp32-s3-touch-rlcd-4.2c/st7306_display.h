@@ -1,6 +1,6 @@
 #pragma once
 
-#include "lcd_display.h"
+#include "display/lcd_display.h"
 
 class St7306Display : public LcdDisplay {
 private:

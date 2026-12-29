@@ -2,7 +2,7 @@
 #define __EPD_DISPLAY_H__
 
 #include <driver/gpio.h>
-#include "lcd_display.h"
+#include "display/lcd_display.h"
 
 /* Display color */
 typedef enum {

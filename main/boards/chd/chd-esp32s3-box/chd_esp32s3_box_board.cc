@@ -1,7 +1,6 @@
 #include "dual_network_board.h"
 #include "codecs/box_audio_codec.h"
 #include "display/display.h"
-#include "display/emote_display.h"
 #include "display/lcd_display.h"
 #include "application.h"
 #include "button.h"

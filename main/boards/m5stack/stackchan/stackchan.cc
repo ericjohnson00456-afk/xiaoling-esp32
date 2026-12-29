@@ -1,6 +1,5 @@
 #include "wifi_board.h"
 #include "../core-s3/cores3_audio_codec.h"
-#include "display/emote_display.h"
 #include "display/lcd_display.h"
 #include "application.h"
 #include "config.h"
@@ -14,7 +13,7 @@
 #include <esp_lcd_panel_ops.h>
 #include <esp_lcd_ili9341.h>
 #include <esp_timer.h>
-#include "esp_video.h"
+#include "esp32_camera.h"
 #include <cmath>           // lroundf, for the neck easing in ServoNeck::Advance
 #include "feetech_scs.h"   // the MIT SCS bus driver
 #include "mcp_server.h"    // the device-side tool surface
@@ -636,7 +635,7 @@ private:
     // not an LcdDisplay. Only ever read through GetDisplay(), and nothing LcdDisplay-specific is
     // called on it.
     Display* display_;
-    EspVideo* camera_;
+    Esp32Camera* camera_;
     PowerSaveTimer* power_save_timer_;
 
     void InitializePowerSaveTimer() {
@@ -1156,7 +1155,7 @@ private:
             .dvp = &dvp_config,
         };
 
-        camera_ = new EspVideo(video_config);
+        camera_ = new Esp32Camera(video_config);
     }
 
 public:

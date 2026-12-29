@@ -4,7 +4,7 @@
 #include "config.h"
 #include "custom_io_expander_ch32v003.h"
 #include "display/lcd_display.h"
-#include "esp_video.h"
+#include "esp32_camera.h"
 #include "mcp_server.h"
 #include "power_save_timer.h"
 #include "wifi_board.h"
@@ -78,7 +78,7 @@ private:
     XPowersAXP2101 pmic_;
     LcdDisplay* display_ = nullptr;
     ExpanderBacklight* backlight_ = nullptr;
-    EspVideo* camera_ = nullptr;
+    Esp32Camera* camera_ = nullptr;
     PowerSaveTimer* power_save_timer_ = nullptr;
 
     void InitializePowerSaveTimer() {
@@ -295,7 +295,7 @@ private:
 #endif
         esp_video_init_config_t config = {};
         config.spi = &spi;
-        camera_ = new EspVideo(config);
+        camera_ = new Esp32Camera(config);
         // Match the factory orientation after STREAMON applies the sensor format.
         const bool mirror_set = camera_->SetHMirror(false);
         const bool flip_set = camera_->SetVFlip(false);

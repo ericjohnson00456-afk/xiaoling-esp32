@@ -3,7 +3,6 @@
 #include "button.h"
 #include "codecs/box_audio_codec.h"
 #include "config.h"
-#include "display/emote_display.h"
 #if CONFIG_USE_EMOTE_MESSAGE_STYLE
 #include <esp_heap_caps.h>
 #include "../common/dma_panel.h"

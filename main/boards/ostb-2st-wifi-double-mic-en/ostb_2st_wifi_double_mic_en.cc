@@ -4,7 +4,7 @@
 #include "application.h"
 #include "button.h"
 #include "config.h"
-#include "assets/lang_config.h"
+#include "ui/i18n/lang_config.h"
 #include "power_save_timer.h"
 #include "power_manager.h"
 

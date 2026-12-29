@@ -8,7 +8,7 @@
 #include <cstring>
 #include <string>
 #include "application.h"
-#include "assets/lang_config.h"
+#include "ui/i18n/lang_config.h"
 #include "board.h"
 #include "config.h"
 #include "emoji_collection.h"

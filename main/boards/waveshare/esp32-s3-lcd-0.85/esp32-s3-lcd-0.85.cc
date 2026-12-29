@@ -16,7 +16,7 @@
 #include <esp_lcd_panel_ops.h>
 #include <esp_timer.h>
 #include "power_save_timer.h"
-#include "assets/lang_config.h"
+#include "ui/i18n/lang_config.h"
 #include <esp_lvgl_port.h>
 #include "driver/gpio.h"
 #include "iot_button.h"

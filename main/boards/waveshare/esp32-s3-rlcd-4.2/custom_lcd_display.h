@@ -2,7 +2,7 @@
 #define __CUSTOM_LCD_DISPLAY_H__
 
 #include <driver/gpio.h>
-#include "lcd_display.h"
+#include "display/lcd_display.h"
 
 enum ColorSelection {
     ColorBlack = 0,
