@@ -1,17 +1,27 @@
-# Resource packaging policy is derived from the selected hardware configuration.
-# Board files may provide exceptional content (for example ESP-HI's reduced
-# emoji set), but they do not choose the memory budget or the default font.
 function(xiaoling_resource_options output_dir args_var depends_var)
     set(resource_args)
     set(resource_depends)
+
+    if(CONFIG_PARTITION_TABLE_CUSTOM_FILENAME STREQUAL "partitions/v2/4m_voice_lcd.csv")
+        set(COMPACT_EMOJI_DIR "${CMAKE_CURRENT_BINARY_DIR}/compact_emoji")
+        file(GLOB_RECURSE COMPACT_EMOJI_SOURCES
+            "${PROJECT_DIR}/main/resource/assets/emoji/*")
+        add_custom_command(OUTPUT "${COMPACT_EMOJI_DIR}/emoji.json"
+            COMMAND "${PYTHON}" "${PROJECT_DIR}/scripts/prepare_compact_emoji.py"
+                    --source "${PROJECT_DIR}/main/resource/assets/emoji"
+                    --output "${COMPACT_EMOJI_DIR}" --step 3
+            DEPENDS ${COMPACT_EMOJI_SOURCES} "${PROJECT_DIR}/scripts/prepare_compact_emoji.py"
+            VERBATIM)
+        set(XIAOLING_RESOURCE_EMOJI_DIR "${COMPACT_EMOJI_DIR}")
+        set(XIAOLING_RESOURCE_EMOJI_DEPENDS "${COMPACT_EMOJI_DIR}/emoji.json")
+    endif()
 
     if(XIAOLING_RESOURCE_EMOJI_DIR)
         list(APPEND resource_args --emoji-dir "${XIAOLING_RESOURCE_EMOJI_DIR}")
         list(APPEND resource_depends ${XIAOLING_RESOURCE_EMOJI_DEPENDS})
     endif()
 
-    # PSRAM devices share the packaged 16px text font with Lua miniapps.
-    # Keep the smaller 1bpp font on devices without PSRAM.
+    # The 4 MB LCD layout has room for the 1bpp font only.
     set(resource_font)
     set(resource_budget "default")
     set(resource_flash "${CONFIG_ESPTOOLPY_FLASHSIZE}")
@@ -28,12 +38,12 @@ function(xiaoling_resource_options output_dir args_var depends_var)
     elseif(CONFIG_SPIRAM)
         set(resource_psram "enabled")
     endif()
-    if(NOT CONFIG_SPIRAM)
+    if(NOT CONFIG_SPIRAM OR CONFIG_ESPTOOLPY_FLASHSIZE_4MB)
         set(resource_font "font_puhui_14_1")
-        set(resource_budget "no-psram")
-    elseif(CONFIG_ESPTOOLPY_FLASHSIZE_4MB OR CONFIG_ESPTOOLPY_FLASHSIZE_8MB)
+        set(resource_budget "compact")
+    elseif(CONFIG_ESPTOOLPY_FLASHSIZE_8MB)
         set(resource_font "font_puhui_16_4")
-        set(resource_budget "psram-4/8mb-flash")
+        set(resource_budget "psram-8mb-flash")
     endif()
 
     if(resource_font)

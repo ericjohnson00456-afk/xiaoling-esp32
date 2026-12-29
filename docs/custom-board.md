@@ -333,8 +333,8 @@ endif()
 
 小聆的 `respak` 资源由公共策略选择，不需要逐板指定文字字号：
 
-- 有 PSRAM：系统和小应用共用 16px 字体；4MB/8MB Flash 使用精简字库，其余使用扩展字库。
-- 无 PSRAM：使用 14px、1bpp 字库，降低资源占用。
+- 无 PSRAM 或 Flash 为 4 MB 时使用 14px、1bpp 字库。
+- 有 PSRAM 且 Flash 为 8 MB 时使用精简的 16px 字库，更大容量使用扩展字库。
 - 普通图标为 20px，大图标为 30px。
 
 字体打包策略见 `main/boards/common/resource_options.cmake`，加载逻辑见

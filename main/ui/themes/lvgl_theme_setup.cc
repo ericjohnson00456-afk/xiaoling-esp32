@@ -17,7 +17,7 @@
 
 namespace {
 
-#if CONFIG_SPIRAM
+#if CONFIG_SPIRAM && !CONFIG_ESPTOOLPY_FLASHSIZE_4MB
 #define RESOURCE_TEXT_FONT_FILE "font_puhui_common_16_4.bin"
 #else
 #define RESOURCE_TEXT_FONT_FILE "font_puhui_common_14_1.bin"

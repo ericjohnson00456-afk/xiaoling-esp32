@@ -11,16 +11,13 @@
 | `common/resource_options.cmake` | 根据最终 Flash/PSRAM 配置选择资源包，并接收少量版型特殊输入 |
 | `common/qemu/matrix.cmake` | 仅矩阵测试启用的调试信息与构建并发设置 |
 
-公共资源策略目前按有效硬件预算选择 split respak 字体：没有 PSRAM 时使用
-`font_puhui_14_1`，有 PSRAM 且 Flash 为 4MB 或 8MB 时使用
-`font_puhui_16_4`，其他配置保留完整资源。这个判断发生在 `main/CMakeLists.txt`
-调用 `build_split_resources()` 时，与具体版型名称无关。PSRAM 的 Quad/Octal 模式仍由最终
-`sdkconfig` 负责硬件初始化；ESP-IDF 的通用配置没有可靠的实装容量字段，当前资源档位
-只把 PSRAM 是否可用和 Flash 容量作为打包依据。
+无 PSRAM 或 Flash 为 4 MB 时，系统使用 14px、1bpp 的 `font_puhui_14_1`。
+有 PSRAM 且 Flash 为 8 MB 时使用精简的 `font_puhui_16_4`，容量更大的设备
+使用完整字库。打包和运行时按相同的配置选择字体。
 
-ESP-HI 的 4MB 表情缩帧属于内容预处理，不是通用容量规则，所以仍由
-`main/boards/espressif/esp-hi/prepare_emoji.py` 生成专用资源目录，再交给公共打包器。
-公共脚本未指定专用目录时会打包原始表情资源。
+使用 `partitions/v2/4m_voice_lcd.csv` 的板型由 `scripts/prepare_compact_emoji.py`
+对各阶段的动画每三帧保留一帧，并合并帧间隔以保持播放时长。
+其他布局默认打包原始表情资源。
 
 分区 CSV 保持在项目既有的 `partitions/v2` 目录；布局由芯片系列默认值和最终
 `sdkconfig` 共同决定。版型文件不应再通过 include 选择字体或资源容量档位。

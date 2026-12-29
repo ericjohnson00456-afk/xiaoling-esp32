@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Prepare the reduced animation bundle for the ESP-HI 4MB profile."""
+"""Prepare the reduced animation bundle for the 4 MB LCD profile."""
 import argparse
 import json
 import shutil
