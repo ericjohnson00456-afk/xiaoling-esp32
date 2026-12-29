@@ -71,11 +71,16 @@ def _load_board(board: str, config_filename: str = "config.json") -> dict:
     builds = config.get("builds")
     if not isinstance(builds, list) or not builds:
         raise ValueError(f"缺少发布变体: {path}")
+    # Match BOARD_SOURCES in main/CMakeLists.txt before CI fans out to all batches.
+    if not any(p.suffix in (".c", ".cc") and p.is_file() for p in path.parent.iterdir()):
+        raise ValueError(f"缺少板级源码: {board}")
     return {**config, "type": reported, "manufacturer": manufacturer}
 
 
 def _board_symbol(board: str, config: dict, variant: dict) -> str:
     mapping = _parse_board_config_map()
+    if variant.get("build_options"):
+        raise ValueError(f"变体 {variant['name']} 的 build_options 尚未映射到本地接口")
     explicit = variant.get("board_type_config")
     selected = [line.partition("=")[0] for line in variant.get("sdkconfig_append", [])
                 if line.endswith("=y") and line.partition("=")[0] in mapping]
@@ -186,8 +191,6 @@ def build_board(board: str, config_filename: str = "config.json", *,
     for variant in variants:
         symbol = _board_symbol(board, config, variant)
         options = variant.get("sdkconfig_append", [])
-        if variant.get("build_options"):
-            raise ValueError(f"变体 {variant['name']} 的 build_options 尚未映射到本地接口")
         cache = build_dir / "CMakeCache.txt"
         if cache.exists():
             text = cache.read_text(encoding="utf-8")
