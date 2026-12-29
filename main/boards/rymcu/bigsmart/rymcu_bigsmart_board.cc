@@ -3,6 +3,7 @@
 #include "display/lcd_display.h"
 #include "application.h"
 #include "button.h"
+#include "led/single_led.h"
 #include "adc_battery_monitor.h"
 #include "config.h"
 #include "i2c_device.h"
@@ -70,6 +71,7 @@ private:
     i2c_master_bus_handle_t i2c_bus_;
     i2c_master_dev_handle_t pca9557_handle_;
     Button boot_button_;
+    Button user_button_{USER_BUTTON_GPIO};
     Display* display_;
     Pca9557* pca9557_;
     Esp32Camera* camera_;
@@ -284,6 +286,11 @@ public:
         InitializeTools();
 
         GetBacklight()->RestoreBrightness();
+    }
+
+    Led* GetLed() override {
+        static SingleLed led(RGB_LED_GPIO);
+        return &led;
     }
 
     virtual AudioCodec* GetAudioCodec() override {
