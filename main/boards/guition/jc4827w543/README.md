@@ -59,21 +59,11 @@ INMP441 on the "Extended IO" headers - pin headers, no soldering. IO6/IO7/IO15,
 and IO9/IO14/IO16 for the `-ext-amp` speaker, are free in the vendor pin table:
 they touch none of the display, touch, SD-card or amplifier nets.
 
-**4 MB of flash, so there is no OTA.** `partitions/v2/4m.csv` splits it as
-3008KB of app and 1024KB of assets, with no second app slot. A firmware update
-means a cable, and the app already uses about 90% of its partition.
-
-A wake word does not fit on top of this. `esp_srmodel_init("model")` looks up a
-partition by that name, so it needs one carved out of the 4MB, and the app plus
-a 16px font's assets leave no room for it. Turkish has no WakeNet model either,
-so it would have to be an English or Chinese phrase.
-
-The text font that lands in the assets partition is the `common` tier - `basic` plus the DeepSeek
-tokenizer's character set, so mostly CJK - at 1228KB for 20px against 865KB for
-16px, which is why that path uses 16px. `basic` itself, meaning ASCII, Latin-1
-and the strings from `main/assets/locales/*/language.json`, is linked into the
-app rather than stored in the partition, so Latin text never depends on the
-partition copy.
+**4 MB of flash, so there is no dual-slot OTA.** Both amplifier variants
+use `partitions/v2/4m_voice_lcd.csv` with a single 2944 KiB application slot.
+Use USB for firmware updates. The resource partitions hold the tones, reduced
+animations and a 14px font. Use the touch screen to start a conversation.
+Wake words, the audio front end and Lua miniapps are disabled on this layout.
 
 ## Hardware notes
 
