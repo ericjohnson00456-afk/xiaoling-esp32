@@ -1011,9 +1011,11 @@ void LcdDisplay::SetupUI() {
     lv_obj_set_style_text_font(network_label_, icon_font, 0);
     lv_obj_set_style_text_color(network_label_, lvgl_theme->text_color(), 0);
 
+#ifdef CONFIG_USE_XIAOLING_MESSAGE_STYLE
     duplex_image_ = lv_image_create(left_icons);
     lv_obj_set_size(duplex_image_, 18, 18);
     lv_obj_add_flag(duplex_image_, LV_OBJ_FLAG_HIDDEN);
+#endif
 
     // Home 页顶部中间固定显示时间，不与连接/监听状态文字共用控件。
     clock_label_ = lv_label_create(top_bar_);
