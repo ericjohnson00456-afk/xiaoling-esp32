@@ -28,9 +28,13 @@ def get_project_version() -> str:
 
 def _parse_board_config_map() -> dict[str, str]:
     cmake = (ROOT / "main/CMakeLists.txt").read_text(encoding="utf-8")
-    return dict(re.findall(
-        r'(?:else)?if\((CONFIG_BOARD_TYPE_\w+)\)\s+'
-        r'set\(BOARD_(?:DIR|TYPE)\s+"([^"]+)"\)', cmake))
+    mapping = {}
+    for match in re.finditer(
+            r'(?:else)?if\(([^)]*)\)\s+'
+            r'set\(BOARD_(?:DIR|TYPE)\s+"([^"]+)"\)', cmake):
+        for symbol in re.findall(r'CONFIG_BOARD_TYPE_\w+', match[1]):
+            mapping[symbol] = match[2]
+    return mapping
 
 
 def _find_board_config(board: str) -> str | None:
