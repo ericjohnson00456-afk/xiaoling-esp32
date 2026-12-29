@@ -42,7 +42,9 @@ public:
                        int width, int height, int offset_x, int offset_y,
                        bool mirror_x, bool mirror_y, bool swap_xy)
         : SpiLcdDisplay(panel_io, panel, width, height, offset_x, offset_y,
-                        mirror_x, mirror_y, swap_xy) {}
+                        mirror_x, mirror_y, swap_xy) {
+        InitializeGestures();
+    }
 
     void SetClickHandler(ClickHandler handler) {
         click_handler_ = std::move(handler);
@@ -133,15 +135,8 @@ public:
         }
     }
 
-    virtual void SetupUI() override {
-        ESP_LOGI(TAG, "SetupUI >>>>>>>>>");
-
-        SpiLcdDisplay::SetupUI();   // Call parent SetupUI() first to create all lvgl objects
-
+    void InitializeGestures() {
         DisplayLockGuard lock(this);
-        auto lvgl_theme = static_cast<LvglTheme*>(current_theme_);
-        auto text_font = lvgl_theme->text_font()->font();
-        auto icon_font = lvgl_theme->icon_font()->font();
         auto screen = lv_screen_active();
 
         lv_obj_set_scrollbar_mode(screen, LV_SCROLLBAR_MODE_OFF);                               // 将滚动条模式设置为 OFF，这样无论是否滚动，滚动条都不会显示

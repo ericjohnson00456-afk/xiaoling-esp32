@@ -640,7 +640,6 @@ private:
         InitializeButtons();
         GetBacklight()->SetBrightness(100);
 
-        display_->SetupUI();
         display_->SetStatus(Lang::Strings::ERROR);
         display_->SetEmotion("warning");
         display_->SetChatMessage("system", "Echo Pyramid\nnot connected");

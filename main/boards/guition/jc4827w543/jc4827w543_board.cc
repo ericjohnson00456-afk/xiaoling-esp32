@@ -26,8 +26,7 @@ class JC4827W543Display : public SpiLcdDisplay {
 public:
     using SpiLcdDisplay::SpiLcdDisplay;
 
-    void SetupUI() override {
-        SpiLcdDisplay::SetupUI();
+    void InitializeTouchEvents() {
         DisplayLockGuard lock(this);
 
         // A tap has to count wherever it lands. LVGL delivers a click to the
@@ -140,9 +139,11 @@ private:
         // IPS glass: the picture is inverted without this.
         ESP_ERROR_CHECK(esp_lcd_panel_invert_color(panel, DISPLAY_INVERT_COLOR));
 
-        display_ = new JC4827W543Display(panel_io, panel, DISPLAY_WIDTH, DISPLAY_HEIGHT,
+        auto display = new JC4827W543Display(panel_io, panel, DISPLAY_WIDTH, DISPLAY_HEIGHT,
                                          DISPLAY_OFFSET_X, DISPLAY_OFFSET_Y, DISPLAY_MIRROR_X,
                                          DISPLAY_MIRROR_Y, DISPLAY_SWAP_XY);
+        display->InitializeTouchEvents();
+        display_ = display;
     }
 
     void InitializeTouchI2c() {

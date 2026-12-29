@@ -63,11 +63,6 @@ class CustomLcdDisplay : public SpiLcdDisplay {
     SpiLcdDisplay(io_handle, panel_handle, width, height, offset_x, offset_y, mirror_x, mirror_y, swap_xy), 
     io_handle_(io_handle) {
         SetMIRROR_XY(0xC0); // Rotate 180 degrees - this is safe as it only operates on hardware
-    }
-
-    virtual void SetupUI() override {
-        // Call parent SetupUI() first to create all lvgl objects
-        SpiLcdDisplay::SetupUI();
         DisplayLockGuard lock(this);
         lv_display_add_event_cb(display_, my_draw_event_cb, LV_EVENT_INVALIDATE_AREA, NULL);
         lv_obj_invalidate(lv_screen_active());

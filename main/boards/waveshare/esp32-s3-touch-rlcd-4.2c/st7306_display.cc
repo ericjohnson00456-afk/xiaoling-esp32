@@ -106,26 +106,26 @@ St7306Display::St7306Display() : LcdDisplay(nullptr, nullptr, RLCD_WIDTH, RLCD_H
 
     lvgl_port_unlock();
     ESP_LOGI(kTag, "ST7306 initialized: 400x300, black/white/red, SPI 40 MHz");
-    // Application::Initialize() creates the standard UI after board initialization.
-}
-
-void St7306Display::SetupUI() {
     DisplayLockGuard lock(this);
-    if (!lock) {
+    if (!lock.locked()) {
         return;
     }
     LcdDisplay::SetupUI();
-    lv_obj_set_style_text_color(status_label_, lv_color_hex(0xFF0000), 0);
+    if (status_label_) {
+        lv_obj_set_style_text_color(status_label_, lv_color_hex(0xFF0000), 0);
+    }
 }
 
 void St7306Display::SetTheme(Theme* theme) {
     DisplayLockGuard lock(this);
-    if (!lock) {
+    if (!lock.locked()) {
         return;
     }
     LcdDisplay::SetTheme(theme);
     // Keep the status accent when assets reload or the user switches themes.
-    lv_obj_set_style_text_color(status_label_, lv_color_hex(0xFF0000), 0);
+    if (status_label_) {
+        lv_obj_set_style_text_color(status_label_, lv_color_hex(0xFF0000), 0);
+    }
 }
 
 void St7306Display::InitializePanel() {

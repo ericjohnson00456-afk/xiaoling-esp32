@@ -87,7 +87,7 @@ public:
     }
 
     bool IsSetupUICalled() const {
-        return setup_ui_called_;
+        return container_ != nullptr;
     }
 };
 

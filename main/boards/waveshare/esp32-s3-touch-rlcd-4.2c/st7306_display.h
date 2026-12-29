@@ -14,6 +14,5 @@ private:
 
 public:
     St7306Display();
-    void SetupUI() override;
     void SetTheme(Theme* theme) override;
 };
