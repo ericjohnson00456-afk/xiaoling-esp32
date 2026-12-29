@@ -1,4 +1,3 @@
-#include "application.h"
 #include "backlight.h"
 #include "bq27220.h"
 #include "button.h"
@@ -7,7 +6,7 @@
 #include "display/lcd_display.h"
 #include "esp_lcd_co5300.h"
 #include "esp_lcd_touch_cst9220.h"
-#include "esp_video.h"
+#include "esp32_camera.h"
 #include "i2c_bus.h"
 #include "led/gpio_led.h"
 #include "lvgl_theme.h"
@@ -157,9 +156,7 @@ class MosaicoDisplay : public SpiLcdDisplay {
 public:
     using SpiLcdDisplay::SpiLcdDisplay;
 
-    void SetupUI() override {
-        SpiLcdDisplay::SetupUI();
-
+    void ApplyBoardStyle() {
         // Use dark on a fresh device, while preserving a user-selected theme.
         Settings settings("display", false);
         if (settings.GetString("theme").empty()) {
@@ -170,6 +167,7 @@ public:
         }
 
         DisplayLockGuard lock(this);
+        if (!lock.locked() || !top_bar_) return;
         // Keep Wi-Fi, mute, and battery icons within the rounded-screen safe area.
         lv_obj_set_style_pad_left(top_bar_, DISPLAY_TOP_BAR_HORIZONTAL_INSET, 0);
         lv_obj_set_style_pad_right(top_bar_, DISPLAY_TOP_BAR_HORIZONTAL_INSET, 0);
@@ -192,7 +190,7 @@ private:
     lv_point_t touch_point_{};
     lv_indev_state_t touch_state_ = LV_INDEV_STATE_RELEASED;
     bool touch_recovery_logged_ = false;
-    EspVideo* camera_ = nullptr;
+    Esp32Camera* camera_ = nullptr;
     bq27220_handle_t battery_ = nullptr;
 
     bool IsV1_0() const { return variant_ == BoardVariant::kV1_0; }
@@ -298,17 +296,6 @@ private:
         ESP_LOGI(TAG, "BQ27220 ready: %u mV", bq27220_get_voltage(battery_));
     }
 
-    void InitializeButtons() {
-        ai_button_.OnClick([this]() {
-            auto& app = Application::GetInstance();
-            if (app.GetDeviceState() == kDeviceStateStarting) {
-                EnterWifiConfigMode();
-                return;
-            }
-            app.ToggleChatState();
-        });
-    }
-
     void InitializeDisplay() {
         const gpio_num_t sclk = IsV1_0() ? DISPLAY_QSPI_SCLK_V1_0 : DISPLAY_QSPI_SCLK_V1_2;
         const gpio_num_t reset = IsV1_0() ? DISPLAY_QSPI_RST_V1_0 : DISPLAY_QSPI_RST_V1_2;
@@ -361,6 +348,7 @@ private:
         display_ = new MosaicoDisplay(panel_io, panel, DISPLAY_WIDTH, DISPLAY_HEIGHT,
                                       DISPLAY_OFFSET_X, DISPLAY_OFFSET_Y, DISPLAY_MIRROR_X,
                                       DISPLAY_MIRROR_Y, DISPLAY_SWAP_XY);
+        display_->ApplyBoardStyle();
         backlight_ = new MosaicoBacklight(panel_io, display_);
         backlight_->RestoreBrightness();
     }
@@ -454,7 +442,7 @@ private:
             touch_io_ = nullptr;
             return;
         }
-        if (DisplayLockGuard lock(display_); lock) {
+        if (DisplayLockGuard lock(display_); lock.locked()) {
             touch_retry_timer_ = lv_timer_create(RetryTouchRead, LV_DEF_REFR_PERIOD, this);
             if (touch_retry_timer_) {
                 lv_timer_pause(touch_retry_timer_);
@@ -575,34 +563,34 @@ private:
         const esp_video_init_config_t video_config = {
             .dvp = &dvp_config,
         };
-        camera_ = new EspVideo(video_config);
+        camera_ = new Esp32Camera(video_config);
     }
 
     void InitializeTools() {
-        if (camera_ == nullptr) {
+        if (!GetCamera()) {
             return;
         }
 
         McpServer::GetInstance().AddTool(
             "self.camera.set_flash", "Turn the CameraBoard flash on or off.",
             PropertyList({Property("enabled", kPropertyTypeBoolean)}),
-            [this](const PropertyList& properties) -> ToolResult {
+            [this](const PropertyList& properties) -> ReturnValue {
                 const bool enabled = properties["enabled"].value<bool>();
                 const esp_err_t err = gpio_set_level(CAMERA_FLASH_GPIO, enabled ? 0 : 1);
                 if (err != ESP_OK) {
-                    return std::unexpected("Failed to set CameraBoard flash: " +
-                                           std::string(esp_err_to_name(err)));
+                    ESP_LOGE(TAG, "Failed to set CameraBoard flash: %s", esp_err_to_name(err));
+                    return false;
                 }
                 return true;
             });
     }
 
 public:
-    EspMosaicoBoard() : ai_button_(AI_BUTTON_GPIO) {
+    EspMosaicoBoard() : ai_button_(MAIN_BUTTON_GPIO) {
         InitializePower();
         InitializeI2c();
         InitializeBattery();
-        InitializeButtons();
+        ai_button_.BindSystemActions();
         InitializeDisplay();
         InitializeTouch();
         InitializeCamera();
@@ -619,7 +607,7 @@ public:
 
     Display* GetDisplay() override { return display_; }
     Backlight* GetBacklight() override { return backlight_; }
-    Camera* GetCamera() override { return camera_; }
+    Camera* GetCamera() override { return camera_ && camera_->IsAvailable() ? camera_ : nullptr; }
 
     bool GetBatteryLevel(int& level, bool& charging, bool& discharging) override {
         if (battery_ == nullptr) {
