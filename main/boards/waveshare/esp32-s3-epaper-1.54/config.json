@@ -6,8 +6,50 @@
         {
             "name": "waveshare-s3-epaper-1.54",
             "sdkconfig_append": [
+                "CONFIG_BOARD_TYPE_WAVESHARE_S3_ePaper_1_54=y",
                 "CONFIG_ESPTOOLPY_FLASHSIZE_8MB=y",
                 "CONFIG_PARTITION_TABLE_CUSTOM_FILENAME=\"partitions/v2/8m.csv\""
+            ]
+        },
+        {
+            "name": "esp32-s3-epaper-1.54-v1",
+            "sdkconfig_append": [
+                "CONFIG_BOARD_TYPE_WAVESHARE_S3_ePaper_1_54_V1=y",
+                "CONFIG_SPIRAM_MODE_QUAD=y",
+                "CONFIG_ESPTOOLPY_FLASHSIZE_4MB=y",
+                "CONFIG_PARTITION_TABLE_CUSTOM_FILENAME=\"partitions/v2/4m_voice_lcd.csv\"",
+                "CONFIG_WAKE_WORD_DISABLED=y",
+                "CONFIG_USE_AUDIO_PROCESSOR=n",
+                "CONFIG_MINIAPP=n",
+                "CONFIG_COMPILER_OPTIMIZATION_SIZE=y",
+                "CONFIG_COMPILER_OPTIMIZATION_ASSERTIONS_SILENT=y",
+                "CONFIG_LOG_MAXIMUM_EQUALS_DEFAULT=y",
+                "CONFIG_LOG_DEFAULT_LEVEL_WARN=y",
+                "CONFIG_MBEDTLS_CERTIFICATE_BUNDLE_DEFAULT_CMN=y",
+                "CONFIG_LWIP_IPV6=n",
+                "CONFIG_FATFS_CODEPAGE_437=y",
+                "CONFIG_AUDIO_DECODER_AAC_SUPPORT=n",
+                "CONFIG_AUDIO_DECODER_G711_SUPPORT=n",
+                "CONFIG_AUDIO_DECODER_AMRNB_SUPPORT=n",
+                "CONFIG_AUDIO_DECODER_AMRWB_SUPPORT=n",
+                "CONFIG_AUDIO_DECODER_FLAC_SUPPORT=n",
+                "CONFIG_AUDIO_DECODER_VORBIS_SUPPORT=n",
+                "CONFIG_AUDIO_DECODER_ALAC_SUPPORT=n",
+                "CONFIG_AUDIO_DECODER_SBC_SUPPORT=n",
+                "CONFIG_AUDIO_DECODER_LC3_SUPPORT=n",
+                "CONFIG_AUDIO_DECODER_G722_SUPPORT=n",
+                "CONFIG_AUDIO_ENCODER_AAC_SUPPORT=n",
+                "CONFIG_AUDIO_ENCODER_G711_SUPPORT=n",
+                "CONFIG_AUDIO_ENCODER_AMRNB_SUPPORT=n",
+                "CONFIG_AUDIO_ENCODER_AMRWB_SUPPORT=n",
+                "CONFIG_AUDIO_ENCODER_ADPCM_SUPPORT=n",
+                "CONFIG_AUDIO_ENCODER_ALAC_SUPPORT=n",
+                "CONFIG_AUDIO_ENCODER_SBC_SUPPORT=n",
+                "CONFIG_AUDIO_ENCODER_LC3_SUPPORT=n",
+                "CONFIG_AUDIO_ENCODER_G722_SUPPORT=n",
+                "CONFIG_AUDIO_SIMPLE_DEC_M4A_SUPPORT=n",
+                "CONFIG_AUDIO_SIMPLE_DEC_TS_SUPPORT=n",
+                "CONFIG_AUDIO_ENCODER_OPUS_SUPPORT=n"
             ]
         }
     ]

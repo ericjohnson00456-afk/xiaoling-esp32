@@ -2,47 +2,13 @@
 
 [微雪电子 ESP32-S3-ePaper-1.54](https://www.waveshare.net/shop/ESP32-S3-ePaper-1.54.htm)
 
-# 编译配置命令
+# 选择硬件版本
 
-**克隆工程**
+可用 `esptool flash-id` 查看 Flash 容量。两个版本的 PSRAM 模式和分区布局不同。
 
-```bash
-git clone https://github.com/78/xiaozhi-esp32.git
-```
+| 版本 | Flash | PSRAM | 构建命令 |
+| --- | --- | --- | --- |
+| V1 | 4 MB | 2 MB Quad | `python scripts/build.py waveshare/esp32-s3-epaper-1.54 --name esp32-s3-epaper-1.54-v1` |
+| V2 | 8 MB | 8 MB Octal | `python scripts/build.py waveshare/esp32-s3-epaper-1.54 --name waveshare-s3-epaper-1.54` |
 
-**进入工程**
-
-```bash
-cd xiaozhi-esp32
-```
-
-**配置编译目标为 ESP32S3**
-
-```bash
-idf.py set-target esp32s3
-```
-
-**打开 menuconfig**
-
-```bash
-idf.py menuconfig
-```
-
-**选择板子**
-
-```bash
-Xiaozhi Assistant -> Board Type -> Waveshare ESP32-S3-ePaper-1.54
-```
-
-**编译**
-
-```ba
-idf.py build
-```
-
-**下载并打开串口终端**
-
-```bash
-idf.py build flash monitor
-```
-
+V1 使用按键唤醒和单应用分区，不支持小应用和双分区 OTA。

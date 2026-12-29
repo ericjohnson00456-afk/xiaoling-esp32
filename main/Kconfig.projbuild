@@ -542,7 +542,10 @@ choice BOARD_TYPE
         bool "Waveshare ESP32-S3-Touch-LCD-3.5"
         depends on IDF_TARGET_ESP32S3
     config BOARD_TYPE_WAVESHARE_S3_ePaper_1_54
-        bool "Waveshare ESP32-S3-ePaper-1.54"
+        bool "Waveshare ESP32-S3-ePaper-1.54 V2 (8 MB)"
+        depends on IDF_TARGET_ESP32S3
+    config BOARD_TYPE_WAVESHARE_S3_ePaper_1_54_V1
+        bool "Waveshare ESP32-S3-ePaper-1.54 V1 (4 MB)"
         depends on IDF_TARGET_ESP32S3
     config BOARD_TYPE_WAVESHARE_ESP32_S3_ePaper_3_97
         bool "Waveshare ESP32-S3-ePaper-3.97"
