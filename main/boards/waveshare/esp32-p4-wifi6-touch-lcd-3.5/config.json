@@ -20,6 +20,8 @@
             "name": "esp32-p4x-wifi6-touch-lcd-3.5",
             "legacy_names": ["esp32-p4-wifi6-touch-lcd-3.5-p4x"],
             "sdkconfig_append": [
+                "CONFIG_ESP32P4_SELECTS_REV_LESS_V3=n",
+                "CONFIG_ESP32P4_REV_MIN_300=y",
                 "CONFIG_SPIRAM_MALLOC_ALWAYSINTERNAL=0",
                 "CONFIG_BOOTLOADER_CACHE_32BIT_ADDR_QUAD_FLASH=y",
                 "CONFIG_BOARD_TYPE_WAVESHARE_ESP32_P4_WIFI6_TOUCH_LCD_3_5=y",

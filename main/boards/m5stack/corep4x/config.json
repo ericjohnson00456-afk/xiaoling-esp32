@@ -7,6 +7,7 @@
             "name": "m5stack-corep4x",
             "idf_version": ">=6.0",
             "sdkconfig_append": [
+                "CONFIG_ESP32P4_SELECTS_REV_LESS_V3=n",
                 "CONFIG_BOARD_TYPE_M5STACK_CORE_P4X=y",
                 "CONFIG_SLAVE_IDF_TARGET_ESP32C6=y",
                 "CONFIG_ESP_HOSTED_SDIO_HOST_INTERFACE=y",

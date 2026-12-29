@@ -23,6 +23,8 @@
             "name": "esp32-p4x-wifi6-touch-lcd-4.3",
             "legacy_names": ["esp32-p4-wifi6-touch-lcd-4.3-p4x"],
             "sdkconfig_append": [
+                "CONFIG_ESP32P4_SELECTS_REV_LESS_V3=n",
+                "CONFIG_ESP32P4_REV_MIN_300=y",
                 "CONFIG_SPIRAM_MALLOC_ALWAYSINTERNAL=0",
                 "CONFIG_BOOTLOADER_CACHE_32BIT_ADDR_QUAD_FLASH=y",
                 "CONFIG_BOARD_TYPE_WAVESHARE_ESP32_P4_WIFI6_TOUCH_LCD_4_3=y",
@@ -54,6 +56,8 @@
             "name": "esp32-p4x-wifi6-touch-lcd-5",
             "legacy_names": ["esp32-p4-wifi6-touch-lcd-5-p4x"],
             "sdkconfig_append": [
+                "CONFIG_ESP32P4_SELECTS_REV_LESS_V3=n",
+                "CONFIG_ESP32P4_REV_MIN_300=y",
                 "CONFIG_SPIRAM_MALLOC_ALWAYSINTERNAL=0",
                 "CONFIG_BOOTLOADER_CACHE_32BIT_ADDR_QUAD_FLASH=y",
                 "CONFIG_BOARD_TYPE_WAVESHARE_ESP32_P4_WIFI6_TOUCH_LCD_5=y",
@@ -85,6 +89,8 @@
             "name": "esp32-p4x-wifi6-touch-lcd-7",
             "legacy_names": ["esp32-p4-wifi6-touch-lcd-7-p4x"],
             "sdkconfig_append": [
+                "CONFIG_ESP32P4_SELECTS_REV_LESS_V3=n",
+                "CONFIG_ESP32P4_REV_MIN_300=y",
                 "CONFIG_SPIRAM_MALLOC_ALWAYSINTERNAL=0",
                 "CONFIG_BOOTLOADER_CACHE_32BIT_ADDR_QUAD_FLASH=y",
                 "CONFIG_BOARD_TYPE_WAVESHARE_ESP32_P4_WIFI6_TOUCH_LCD_7=y",
@@ -116,6 +122,8 @@
             "name": "esp32-p4x-wifi6-touch-lcd-8",
             "legacy_names": ["esp32-p4-wifi6-touch-lcd-8-p4x"],
             "sdkconfig_append": [
+                "CONFIG_ESP32P4_SELECTS_REV_LESS_V3=n",
+                "CONFIG_ESP32P4_REV_MIN_300=y",
 	            "CONFIG_ESP_HOSTED_MEMPOOL_PREFER_SPIRAM=y",
                 "CONFIG_SPIRAM_MALLOC_ALWAYSINTERNAL=0",
                 "CONFIG_BOOTLOADER_CACHE_32BIT_ADDR_QUAD_FLASH=y",
@@ -148,6 +156,8 @@
             "name": "esp32-p4x-wifi6-touch-lcd-10.1",
             "legacy_names": ["esp32-p4-wifi6-touch-lcd-10.1-p4x"],
             "sdkconfig_append": [
+                "CONFIG_ESP32P4_SELECTS_REV_LESS_V3=n",
+                "CONFIG_ESP32P4_REV_MIN_300=y",
                 "CONFIG_SPIRAM_MALLOC_ALWAYSINTERNAL=0",
                 "CONFIG_BOOTLOADER_CACHE_32BIT_ADDR_QUAD_FLASH=y",
                 "CONFIG_BOARD_TYPE_WAVESHARE_ESP32_P4_WIFI6_TOUCH_LCD_10_1=y",
