@@ -21,7 +21,8 @@
 class Pca9557 : public I2cDevice {
 public:
     Pca9557(i2c_master_bus_handle_t i2c_bus, uint8_t addr) : I2cDevice(i2c_bus, addr) {
-        WriteReg(0x01, 0x03);
+        // LCD_CS 和 DVP_PWDN 拉高，PA_EN 保持低电平。
+        WriteReg(0x01, 0x05);
         WriteReg(0x03, 0xf8);
     }
 
@@ -167,7 +168,11 @@ private:
     }
 
     void InitializeTouch() {
-        esp_lcd_touch_handle_t tp;
+        auto* display = lv_display_get_default();
+        if (display == nullptr) {
+            return;
+        }
+        esp_lcd_touch_handle_t tp = nullptr;
         esp_lcd_touch_config_t tp_cfg = {
             .x_max = DISPLAY_HEIGHT,
             .y_max = DISPLAY_WIDTH,
@@ -183,37 +188,34 @@ private:
                 .mirror_y = 0,
             },
         };
-        esp_lcd_panel_io_handle_t tp_io_handle = NULL;
-        esp_lcd_panel_io_i2c_config_t tp_io_config = {
-            .dev_addr = ESP_LCD_TOUCH_IO_I2C_GT911_ADDRESS,
-            .control_phase_bytes = 1,
-            .dc_bit_offset = 0,
-            .lcd_cmd_bits = 16,
-            .flags = {
-                .disable_control_phase = 1,
+        esp_lcd_panel_io_i2c_config_t io_cfg = ESP_LCD_TOUCH_IO_I2C_GT911_CONFIG();
+        io_cfg.scl_speed_hz = 400000;
+        // 触摸屏随整板上电复位，主控无法通过 INT 选择地址。
+        for (uint8_t addr : {ESP_LCD_TOUCH_IO_I2C_GT911_ADDRESS, ESP_LCD_TOUCH_IO_I2C_GT911_ADDRESS_BACKUP}) {
+            if (i2c_master_probe(i2c_bus_, addr, 50) != ESP_OK) {
+                continue;
             }
-        };
-        tp_io_config.scl_speed_hz = 400000;
-
-        ESP_ERROR_CHECK(esp_lcd_new_panel_io_i2c(i2c_bus_, &tp_io_config, &tp_io_handle));
-        ESP_ERROR_CHECK(esp_lcd_touch_new_i2c_gt911(tp_io_handle, &tp_cfg, &tp));
-        assert(tp);
-
-        const lvgl_port_touch_cfg_t touch_cfg = {
-            .disp = lv_display_get_default(),
-            .handle = tp,
-        };
-
-        if (touch_cfg.disp) {
-            lvgl_port_add_touch(&touch_cfg);
-        } else {
-            ESP_LOGE(TAG, "Touch display is not initialized");
+            io_cfg.dev_addr = addr;
+            esp_lcd_panel_io_handle_t io = nullptr;
+            if (esp_lcd_new_panel_io_i2c(i2c_bus_, &io_cfg, &io) != ESP_OK) {
+                continue;
+            }
+            if (esp_lcd_touch_new_i2c_gt911(io, &tp_cfg, &tp) == ESP_OK) {
+                const lvgl_port_touch_cfg_t touch_cfg = {.disp = display, .handle = tp};
+                if (lvgl_port_add_touch(&touch_cfg) != nullptr) {
+                    return;
+                }
+                esp_lcd_touch_del(tp);
+            }
+            esp_lcd_panel_io_del(io);
         }
+        ESP_LOGW(TAG, "GT911 unavailable");
     }
 
     void InitializeCamera() {
         // Open camera power
         pca9557_->SetOutputState(2, 0);
+        vTaskDelay(pdMS_TO_TICKS(20));
 
         static esp_cam_ctlr_dvp_pin_config_t dvp_pin_config = {
             .data_width = CAM_CTLR_DATA_WIDTH_8,
@@ -252,6 +254,11 @@ private:
         };
 
         camera_ = new Esp32Camera(video_config);
+        if (!camera_->IsAvailable()) {
+            delete camera_;
+            camera_ = nullptr;
+            pca9557_->SetOutputState(2, 1);
+        }
     }
 
     void InitializeTools() {
