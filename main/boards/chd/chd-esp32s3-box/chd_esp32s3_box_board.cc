@@ -19,7 +19,7 @@
 #include <esp_lvgl_port.h>
 #include <lvgl.h>
 
-#include "esp32_camera.h"
+#include "dvp_camera.h"
 #include "power_manager.h"
 
 #include <nvs_flash.h>
@@ -618,65 +618,22 @@ private:
     }
 
     void InitializeCamera() {
-        camera_config_t camera_config = {
-            .pin_pwdn       = CAMERA_PIN_PWDN,
-            .pin_reset      = CAMERA_PIN_RESET,
-            .pin_xclk       = CAMERA_PIN_XCLK,
-            .pin_sscb_sda   = BSP_I2C_SDA,
-            .pin_sscb_scl   = BSP_I2C_SCL,
-
-            .pin_d7         = CAMERA_PIN_D7,
-            .pin_d6         = CAMERA_PIN_D6,
-            .pin_d5         = CAMERA_PIN_D5,
-            .pin_d4         = CAMERA_PIN_D4,
-            .pin_d3         = CAMERA_PIN_D3,
-            .pin_d2         = CAMERA_PIN_D2,
-            .pin_d1         = CAMERA_PIN_D1,
-            .pin_d0         = CAMERA_PIN_D0,
-            .pin_vsync      = CAMERA_PIN_VSYNC,
-            .pin_href       = CAMERA_PIN_HREF,
-            .pin_pclk       = CAMERA_PIN_PCLK,
-
-            .xclk_freq_hz   = CAMERA_XCLK_FREQ,
-            .ledc_timer     = LEDC_TIMER_2,
-            .ledc_channel   = LEDC_CHANNEL_0,
-            .pixel_format   = PIXFORMAT_RGB565,
-            .frame_size     = FRAMESIZE_VGA,         // FRAMESIZE_240X240,
-
-            // .pixel_format = PIXFORMAT_JPEG,     // ov3660摄像头
-            // .frame_size   = FRAMESIZE_QXGA,     // 2048x1536 FRAMESIZE_UXGA,     // 1600x1200  FRAMESIZE_UXGA,     // 1600x1200        FRAMESIZE_QVGA,     // 320x240
-            // .jpeg_quality = 8,
-            .fb_count     = 1,
-            .fb_location  = CAMERA_FB_IN_PSRAM,
-            .grab_mode    = CAMERA_GRAB_WHEN_EMPTY,
-            .sccb_i2c_port = BSP_I2C_PORT,
-        };
-
-        camera_ = new Esp32Camera(camera_config);
-        sensor_t* s = esp_camera_sensor_get();
-        if (s == NULL) {
-            ESP_LOGE(TAG, "chd camera esp_camera_sensor_get ERROR");
-            return;
-        }
-
-        if (s->id.PID == OV3660_PID) {
-            s->set_brightness(s, 1);   // up the blightness just a bit
-            s->set_saturation(s, -2);  // lower the saturation
-        }
+        camera_ = CreateDvpCamera(i2c_bus_, {
+            .data_width = CAM_CTLR_DATA_WIDTH_8,
+            .data_io = {
+                CAMERA_PIN_D0, CAMERA_PIN_D1, CAMERA_PIN_D2, CAMERA_PIN_D3,
+                CAMERA_PIN_D4, CAMERA_PIN_D5, CAMERA_PIN_D6, CAMERA_PIN_D7,
+            },
+            .vsync_io = CAMERA_PIN_VSYNC,
+            .de_io = CAMERA_PIN_HREF,
+            .pclk_io = CAMERA_PIN_PCLK,
+            .xclk_io = CAMERA_PIN_XCLK,
+        }, CAMERA_PIN_RESET, CAMERA_PIN_PWDN, CAMERA_XCLK_FREQ);
 
         Settings settings("chd_esp_box3", false); // 考虑有的批次摄像头需要翻转
         bool camera_flipped = static_cast<bool>(settings.GetInt("camera-flipped", 0));
         camera_->SetHMirror(camera_flipped);
         camera_->SetVFlip(camera_flipped);
-
-        camera_fb_t *fb = esp_camera_fb_get(); // 第一帧的数据不使用
-        if (fb) {
-            ESP_LOGI(TAG, "chd camera fb get OK");
-            esp_camera_fb_return(fb);
-        }
-        else {
-            ESP_LOGE(TAG, "chd camera fb get ERROR");
-        }
     }
 
     void InitializePowerManager() {

@@ -13,7 +13,7 @@
 #include <esp_lcd_ili9341.h>
 #include <driver/i2c_master.h>
 #include <driver/spi_common.h>
-#include "esp32_camera.h"
+#include "dvp_camera.h"
 #include "power_manager.h"
 #include "power_save_timer.h"
 
@@ -349,38 +349,19 @@ private:
     }
 
     void InitializeCamera() {
-        camera_config_t camera_config = {
-            .pin_pwdn = CAMERA_PIN_PWDN,
-            .pin_reset = CAMERA_PIN_RESET,
-            .pin_xclk = CAMERA_PIN_XCLK,
-            .pin_sccb_sda = -1, // Use initialized I2C
-            .pin_sccb_scl = -1,
-            .pin_d7 = CAMERA_PIN_D7,
-            .pin_d6 = CAMERA_PIN_D6,
-            .pin_d5 = CAMERA_PIN_D5,
-            .pin_d4 = CAMERA_PIN_D4,
-            .pin_d3 = CAMERA_PIN_D3,
-            .pin_d2 = CAMERA_PIN_D2,
-            .pin_d1 = CAMERA_PIN_D1,
-            .pin_d0 = CAMERA_PIN_D0,
-            .pin_vsync = CAMERA_PIN_VSYNC,
-            .pin_href = CAMERA_PIN_HREF,
-            .pin_pclk = CAMERA_PIN_PCLK,
-
-            .xclk_freq_hz = XCLK_FREQ_HZ,
-            .ledc_timer = LEDC_TIMER_0,
-            .ledc_channel = LEDC_CHANNEL_0,
-
-            .pixel_format = PIXFORMAT_RGB565,
-            .frame_size = FRAMESIZE_QVGA,
-            .jpeg_quality = 12,
-            .fb_count = 2,
-            .fb_location = CAMERA_FB_IN_PSRAM,
-            .grab_mode = CAMERA_GRAB_WHEN_EMPTY,
-            .sccb_i2c_port = (i2c_port_t)1,
-        };
-
-        camera_ = new Esp32Camera(camera_config);
+        camera_ = CreateDvpCamera(i2c_bus_, {
+            .data_width = CAM_CTLR_DATA_WIDTH_8,
+            .data_io = {
+                CAMERA_PIN_D0, CAMERA_PIN_D1, CAMERA_PIN_D2, CAMERA_PIN_D3,
+                CAMERA_PIN_D4, CAMERA_PIN_D5, CAMERA_PIN_D6, CAMERA_PIN_D7,
+            },
+            .vsync_io = CAMERA_PIN_VSYNC,
+            .de_io = CAMERA_PIN_HREF,
+            .pclk_io = CAMERA_PIN_PCLK,
+            .xclk_io = CAMERA_PIN_XCLK,
+        }, CAMERA_PIN_RESET, CAMERA_PIN_PWDN, XCLK_FREQ_HZ);
+        camera_->SetHMirror(false);
+        camera_->SetVFlip(true);
     }
 
 public:
