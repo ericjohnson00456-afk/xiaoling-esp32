@@ -6,7 +6,6 @@
 #include "lvgl_display.h"
 
 struct Hub75Context;
-class EmojiCollection;
 
 class CustomMatrixDisplay : public LvglDisplay {
 public:
@@ -38,7 +37,6 @@ private:
     lv_obj_t* emotion_icon_label_ = nullptr;
     lv_obj_t* message_label_ = nullptr;
 
-    std::shared_ptr<EmojiCollection> emoji_collection_ = nullptr;
     std::string status_text_;
     std::string time_text_;
 };

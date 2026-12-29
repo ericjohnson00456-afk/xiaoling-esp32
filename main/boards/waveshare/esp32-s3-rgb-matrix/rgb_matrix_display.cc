@@ -6,21 +6,20 @@
 #include <stdio.h>
 #include <time.h>
 #include <cstring>
+#include <algorithm>
 #include <string>
 #include "application.h"
 #include "ui/i18n/lang_config.h"
 #include "board.h"
 #include "config.h"
-#include "emoji_collection.h"
+#include "ui/themes/lvgl_theme.h"
+#include "ui/themes/lvgl_theme_setup.h"
 #include "hub75.h"
 
 // 声明中文字体
-LV_FONT_DECLARE(font_puhui_14_1);
+LV_FONT_DECLARE(BUILTIN_TEXT_FONT);
 LV_FONT_DECLARE(BUILTIN_ICON_FONT);
 LV_FONT_DECLARE(font_awesome_30_4);
-
-// 声明32x32 Emoji集合
-class Twemoji32;
 
 struct Hub75Context {
     Hub75Driver driver;
@@ -257,6 +256,8 @@ CustomMatrixDisplay::CustomMatrixDisplay(int width, int height) : LvglDisplay() 
     lv_display_set_buffers(display_, render_buffer_1, nullptr, render_buffer_bytes,
                            LV_DISPLAY_RENDER_MODE_PARTIAL);
 
+    current_theme_ = InitializeAndGetLcdTheme();
+    SetupUI();
     lvgl_port_unlock();
 }
 
@@ -265,14 +266,6 @@ bool CustomMatrixDisplay::Lock(int timeout_ms) { return lvgl_port_lock(timeout_m
 void CustomMatrixDisplay::Unlock() { lvgl_port_unlock(); }
 
 void CustomMatrixDisplay::SetupUI() {
-    if (setup_ui_called_) {
-        return;
-    }
-    Display::SetupUI();
-
-    // 初始化 Emoji 资源（用于 SetEmotion）
-    emoji_collection_ = std::make_shared<Twemoji32>();
-
     const int ui_width_px = width_;
     const int ui_height_px = height_;
 
@@ -301,7 +294,7 @@ void CustomMatrixDisplay::SetupUI() {
     lv_label_set_long_mode(status_label_, LV_LABEL_LONG_CLIP);
     lv_obj_set_style_text_align(status_label_, LV_TEXT_ALIGN_RIGHT, 0);
     lv_obj_set_style_text_color(status_label_, lv_color_white(), 0);
-    lv_obj_set_style_text_font(status_label_, &font_puhui_14_1, 0);
+    lv_obj_set_style_text_font(status_label_, &BUILTIN_TEXT_FONT, 0);
     lv_obj_align(status_label_, LV_ALIGN_TOP_RIGHT, 0, -1);
     status_text_ = "初始化";
     RefreshStatusLabelLocked();
@@ -312,9 +305,9 @@ void CustomMatrixDisplay::SetupUI() {
     lv_label_set_long_mode(message_label_, LV_LABEL_LONG_SCROLL_CIRCULAR);
     lv_obj_set_style_text_align(message_label_, LV_TEXT_ALIGN_CENTER, 0);
     lv_obj_set_style_text_color(message_label_, lv_color_white(), 0);
-    lv_obj_set_style_text_font(message_label_, &font_puhui_14_1, 0);
+    lv_obj_set_style_text_font(message_label_, &BUILTIN_TEXT_FONT, 0);
     lv_obj_align(message_label_, LV_ALIGN_BOTTOM_MID, 0, 0);
-    lv_label_set_text(message_label_, "hi 小智");
+    lv_label_set_text(message_label_, "hi 小聆");
 
     // Emoji 图片：SetEmotion 使用
     emoji_image_ = lv_image_create(main_container_);
@@ -340,15 +333,30 @@ void CustomMatrixDisplay::SetEmotion(const char* emotion) {
 
     // 尝试获取表情图片
     const LvglImage* emoji_lvgl_image = nullptr;
-    if (emoji_collection_ && !UseBuiltInEmotionIcon(emotion)) {
-        emoji_lvgl_image = emoji_collection_->GetEmojiImage(emotion);
+    auto* theme = static_cast<LvglTheme*>(current_theme_);
+    auto repository = theme ? theme->emoji_repository() : nullptr;
+    if (repository && !UseBuiltInEmotionIcon(emotion)) {
+        emoji_lvgl_image = repository->GetEmojiImage(emotion);
+        if (const auto* animation = repository->GetAnimation(emotion)) {
+            for (const auto* phase : {&animation->loop, &animation->intro, &animation->outro}) {
+                if (!phase->empty()) {
+                    emoji_lvgl_image = phase->frames.front().get();
+                    break;
+                }
+            }
+        }
     }
 
     if (emoji_lvgl_image != nullptr) {
         if (emoji_image_ == nullptr) {
             return;
         }
-        lv_image_set_src(emoji_image_, emoji_lvgl_image->image_dsc());
+        auto* image = emoji_lvgl_image->image_dsc();
+        lv_image_set_src(emoji_image_, image);
+        const int size = std::max(image->header.w, image->header.h);
+        if (size > 0) {
+            lv_image_set_scale(emoji_image_, 32 * LV_SCALE_NONE / size);
+        }
         SetObjectVisible(emoji_image_, true);
         SetObjectVisible(emotion_icon_label_, false);
         return;
