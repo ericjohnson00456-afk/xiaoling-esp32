@@ -1,6 +1,5 @@
 #include <driver/i2c_master.h>
 #include <driver/spi_common.h>
-#include <driver/ledc.h>
 #include <esp_lcd_panel_io.h>
 #include <esp_lcd_panel_ops.h>
 #include <esp_lcd_panel_vendor.h>
@@ -33,9 +32,7 @@ private:
     WebSocketControlServer* ws_control_server_;
     HardwareConfig hw_config_;
     AudioCodec* audio_codec_;
-    i2c_master_bus_handle_t i2c_bus_;
     Esp32Camera *camera_;
-    bool has_camera_;
     
     bool DetectHardwareVersion() {
         constexpr gpio_num_t kDetectGpio15 = GPIO_NUM_15;
@@ -75,86 +72,6 @@ private:
         return true;
     }
 
-    bool DetectCamera() {
-        ledc_timer_config_t ledc_timer = {
-            .speed_mode = LEDC_LOW_SPEED_MODE,
-            .duty_resolution = LEDC_TIMER_2_BIT,
-            .timer_num = LEDC_TIMER,
-            .freq_hz = CAMERA_XCLK_FREQ,
-            .clk_cfg = LEDC_AUTO_CLK,
-        };
-        esp_err_t ret = ledc_timer_config(&ledc_timer);
-        if (ret != ESP_OK) {
-            return false;
-        }
-        
-        ledc_channel_config_t ledc_channel = {
-            .gpio_num = CAMERA_XCLK,
-            .speed_mode = LEDC_LOW_SPEED_MODE,
-            .channel = LEDC_CHANNEL,
-            .intr_type = LEDC_INTR_DISABLE,
-            .timer_sel = LEDC_TIMER,
-            .duty = 2,
-            .hpoint = 0,
-        };
-        ret = ledc_channel_config(&ledc_channel);
-        if (ret != ESP_OK) {
-            return false;
-        }
-        
-        vTaskDelay(pdMS_TO_TICKS(100));
-        i2c_master_bus_config_t i2c_bus_cfg = {
-            .i2c_port = I2C_NUM_0,
-            .sda_io_num = CAMERA_VERSION_CONFIG.i2c_sda_pin,
-            .scl_io_num = CAMERA_VERSION_CONFIG.i2c_scl_pin,
-            .clk_source = I2C_CLK_SRC_DEFAULT,
-            .glitch_ignore_cnt = 7,
-            .intr_priority = 0,
-            .trans_queue_depth = 0,
-            .flags = {
-                .enable_internal_pullup = 1,
-            },
-        };
-        
-        ret = i2c_new_master_bus(&i2c_bus_cfg, &i2c_bus_);
-        if (ret != ESP_OK) {
-            ledc_stop(LEDC_LOW_SPEED_MODE, LEDC_CHANNEL, 0);
-            return false;
-        }
-        const uint8_t camera_addresses[] = {0x30, 0x3C, 0x21, 0x60};
-        bool camera_found = false;
-        
-        for (size_t i = 0; i < sizeof(camera_addresses); i++) {
-            uint8_t addr = camera_addresses[i];
-            i2c_device_config_t dev_cfg = {
-                .dev_addr_length = I2C_ADDR_BIT_LEN_7,
-                .device_address = addr,
-                .scl_speed_hz = 100000,
-            };
-            
-            i2c_master_dev_handle_t dev_handle;
-            ret = i2c_master_bus_add_device(i2c_bus_, &dev_cfg, &dev_handle);
-            if (ret == ESP_OK) {
-                uint8_t reg_addr = 0x0A;
-                uint8_t data[2];
-                ret = i2c_master_transmit_receive(dev_handle, &reg_addr, 1, data, 2, 200);
-                if (ret == ESP_OK) {
-                    camera_found = true;
-                    i2c_master_bus_rm_device(dev_handle);
-                    break;
-                }
-                i2c_master_bus_rm_device(dev_handle);
-            }
-        }
-        
-        if (!camera_found) {
-            i2c_del_master_bus(i2c_bus_);
-            i2c_bus_ = nullptr;
-            ledc_stop(LEDC_LOW_SPEED_MODE, LEDC_CHANNEL, 0);
-        }
-        return camera_found;
-    }
-    
     void InitializePowerManager() {
         power_manager_ = new PowerManager(
             hw_config_.power_charge_detect_pin,
@@ -243,57 +160,68 @@ private:
         InitializeWebSocketControlServer();
     }
 
-    bool InitializeCamera() {
-        if (!has_camera_ || i2c_bus_ == nullptr) {
-            return false;
-        }
-        
-        try {
-            static esp_cam_ctlr_dvp_pin_config_t dvp_pin_config = {
-                .data_width = CAM_CTLR_DATA_WIDTH_8,
-                .data_io = {
-                    [0] = CAMERA_D0,
-                    [1] = CAMERA_D1,
-                    [2] = CAMERA_D2,
-                    [3] = CAMERA_D3,
-                    [4] = CAMERA_D4,
-                    [5] = CAMERA_D5,
-                    [6] = CAMERA_D6,
-                    [7] = CAMERA_D7,
-                },
-                .vsync_io = CAMERA_VSYNC,
-                .de_io = CAMERA_HSYNC,
-                .pclk_io = CAMERA_PCLK,
-                .xclk_io = CAMERA_XCLK,
-            };
-
-            esp_video_init_sccb_config_t sccb_config = {
-                .init_sccb = false,
-                .i2c_handle = i2c_bus_,
-                .freq = 100000,
-            };
-
-            esp_video_init_dvp_config_t dvp_config = {
-                .sccb_config = sccb_config,
-                .reset_pin = CAMERA_RESET,
-                .pwdn_pin = CAMERA_PWDN,
-                .dvp_pin = dvp_pin_config,
-                .xclk_freq = CAMERA_XCLK_FREQ,
-            };
-
-            esp_video_init_config_t video_config = {
-                .dvp = &dvp_config,
-            };
-
-            camera_ = new Esp32Camera(video_config);
-            camera_->SetVFlip(true);
-            return true;
-        } catch (...) {
-            camera_ = nullptr;
-            return false;
+    static std::optional<Esp32Camera::Orientation> CameraOrientation(uint16_t pid) {
+        // GC2145 模组相对两款 OV 模组旋转了 180°。
+        switch (pid) {
+            case 0x26:    // esp_cam_sensor 的 OV2640 PID 只包含高字节
+            case 0x3660:
+                return Esp32Camera::Orientation{true, true};
+            case 0x2145:
+                return Esp32Camera::Orientation{false, false};
+            default:
+                return std::nullopt;
         }
     }
-    
+
+    void InitializeCamera() {
+        static esp_cam_ctlr_dvp_pin_config_t dvp_pin_config = {
+            .data_width = CAM_CTLR_DATA_WIDTH_8,
+            .data_io = {
+                [0] = CAMERA_D0,
+                [1] = CAMERA_D1,
+                [2] = CAMERA_D2,
+                [3] = CAMERA_D3,
+                [4] = CAMERA_D4,
+                [5] = CAMERA_D5,
+                [6] = CAMERA_D6,
+                [7] = CAMERA_D7,
+            },
+            .vsync_io = CAMERA_VSYNC,
+            .de_io = CAMERA_HSYNC,
+            .pclk_io = CAMERA_PCLK,
+            .xclk_io = CAMERA_XCLK,
+        };
+
+        esp_video_init_sccb_config_t sccb_config = {
+            .init_sccb = true,
+            .i2c_config = {
+                .port = I2C_NUM_0,
+                .scl_pin = hw_config_.i2c_scl_pin,
+                .sda_pin = hw_config_.i2c_sda_pin,
+            },
+            .freq = 100000,
+        };
+
+        esp_video_init_dvp_config_t dvp_config = {
+            .sccb_config = sccb_config,
+            .reset_pin = CAMERA_RESET,
+            .pwdn_pin = CAMERA_PWDN,
+            .dvp_pin = dvp_pin_config,
+            .xclk_freq = CAMERA_XCLK_FREQ,
+        };
+
+        esp_video_init_config_t video_config = {
+            .dvp = &dvp_config,
+        };
+
+        camera_ = new Esp32Camera(video_config, nullptr, CameraOrientation);
+        if (!camera_->IsAvailable()) {
+            ESP_LOGW(TAG, "Camera unavailable");
+            delete camera_;
+            camera_ = nullptr;
+        }
+    }
+
     void InitializeAudioCodec() {
         if (hw_config_.audio_use_simplex) {
             audio_codec_ = new NoAudioCodecSimplex(
@@ -321,14 +249,11 @@ private:
 public:
     OttoRobot() : boot_button_(BOOT_BUTTON_GPIO),
                   audio_codec_(nullptr),
-                  i2c_bus_(nullptr),
-                  camera_(nullptr),
-                  has_camera_(false) {
+                  camera_(nullptr) {
         
         // 摄像头版 GPIO15/16 有外部上拉，模组缺失时仍须使用该版接线。
         const bool is_camera_board = DetectHardwareVersion();
         hw_config_ = is_camera_board ? CAMERA_VERSION_CONFIG : NON_CAMERA_VERSION_CONFIG;
-        has_camera_ = is_camera_board && DetectCamera();
 
         InitializeSpi();
         InitializeLcdDisplay();
@@ -336,10 +261,8 @@ public:
         InitializePowerManager();
         InitializeAudioCodec();
         
-        if (has_camera_) {
-            if (!InitializeCamera()) {
-                has_camera_ = false;
-            }
+        if (is_camera_board) {
+            InitializeCamera();
         }
         
         InitializeOttoController();
@@ -371,7 +294,7 @@ public:
     }
 
     virtual Camera *GetCamera() override { 
-        return has_camera_ ? camera_ : nullptr; 
+        return camera_;
     }
 };
 
