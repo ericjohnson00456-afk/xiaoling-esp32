@@ -8,8 +8,10 @@ constexpr const char* TAG = "AdcBatteryMonitor";
 
 }  // namespace
 
-AdcBatteryMonitor::AdcBatteryMonitor(adc_unit_t adc_unit, adc_channel_t adc_channel, float upper_resistor, float lower_resistor, gpio_num_t charging_pin)
+AdcBatteryMonitor::AdcBatteryMonitor(adc_unit_t adc_unit, adc_channel_t adc_channel, float upper_resistor, float lower_resistor,
+                                     gpio_num_t charging_pin, bool charging_active_low)
     : charging_pin_(charging_pin),
+      charging_active_low_(charging_active_low),
       adc_channel_(adc_channel),
       voltage_divider_ratio_(lower_resistor / (upper_resistor + lower_resistor)) {
     
@@ -89,7 +91,7 @@ AdcBatteryMonitor::AdcBatteryMonitor(adc_unit_t adc_unit, adc_channel_t adc_chan
     if (charging_pin_ != GPIO_NUM_NC) {
         adc_cfg.charging_detect_cb = [](void *user_data) -> bool {
             AdcBatteryMonitor *self = (AdcBatteryMonitor *)user_data;
-            return gpio_get_level(self->charging_pin_) == 1;
+            return self->ReadChargingPin();
         };
         adc_cfg.charging_detect_user_data = this;
     } else {
@@ -137,6 +139,10 @@ AdcBatteryMonitor::~AdcBatteryMonitor() {
     }
 }
 
+bool AdcBatteryMonitor::ReadChargingPin() const {
+    return gpio_get_level(charging_pin_) == (charging_active_low_ ? 0 : 1);
+}
+
 bool AdcBatteryMonitor::IsCharging() {
     // 优先使用adc_battery_estimation库的功能
     if (adc_battery_estimation_handle_ != nullptr) {
@@ -149,7 +155,7 @@ bool AdcBatteryMonitor::IsCharging() {
     
     // 回退到GPIO读取或返回默认值
     if (charging_pin_ != GPIO_NUM_NC) {
-        return gpio_get_level(charging_pin_) == 1;
+        return ReadChargingPin();
     }
     
     return false;

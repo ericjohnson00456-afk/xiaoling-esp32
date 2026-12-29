@@ -3,6 +3,7 @@
 #include "display/lcd_display.h"
 #include "application.h"
 #include "button.h"
+#include "adc_battery_monitor.h"
 #include "config.h"
 #include "i2c_device.h"
 #include "esp32_camera.h"
@@ -299,6 +300,15 @@ public:
     virtual Backlight* GetBacklight() override {
         static PwmBacklight backlight(DISPLAY_BACKLIGHT_PIN, DISPLAY_BACKLIGHT_OUTPUT_INVERT);
         return &backlight;
+    }
+
+    bool GetBatteryLevel(int& level, bool& charging, bool& discharging) override {
+        static AdcBatteryMonitor monitor(BATTERY_ADC_UNIT, BATTERY_ADC_CHANNEL, 10000, 10000,
+                                         BATTERY_CHARGING_PIN, /*charging_active_low=*/true);
+        level = monitor.GetBatteryLevel();
+        charging = monitor.IsCharging();
+        discharging = !charging;
+        return true;
     }
 
     virtual Camera* GetCamera() override {
