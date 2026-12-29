@@ -589,7 +589,7 @@ private:
         boot_button_.OnDoubleClick([this]() {
             auto& app = Application::GetInstance();
             if (app.GetDeviceState() == kDeviceStateIdle) {
-                app.SetAecMode(app.GetAecMode() == kAecOff ? kAecOnDeviceSide : kAecOff);
+                app.SetDuplexMode(app.GetDuplexMode() == DuplexMode::kHalfDuplex ? DuplexMode::kFullDuplex : DuplexMode::kHalfDuplex);
             }
         });
 #endif

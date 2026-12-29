@@ -174,7 +174,7 @@ private:
             output_sample_rate_ = kAudioSampleRate;
 
             i2s_chan_config_t channel_config = {
-                .id = XIAOZHI_I2S_PORT(0),
+                .id = I2S_NUM_0,
                 .role = kI2sRole,
                 .dma_desc_num = AUDIO_CODEC_DMA_DESC_NUM,
                 .dma_frame_num = AUDIO_CODEC_DMA_FRAME_NUM,

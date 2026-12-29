@@ -39,11 +39,11 @@ public:
             auto& app = Application::GetInstance();
             vTaskDelay(pdMS_TO_TICKS(2000));
             if (mode == "kAecOff") {
-                app.SetAecMode(kAecOff);
+                app.SetDuplexMode(DuplexMode::kHalfDuplex);
                 return "{\"success\": true, \"message\": \"AEC对话打断模式已关闭\"}";
             }else {
                 auto& board = Board::GetInstance();
-                app.SetAecMode(kAecOnDeviceSide);
+                app.SetDuplexMode(DuplexMode::kFullDuplex);
 
                 return "{\"success\": true, \"message\": \"AEC对话打断模式已开启\"}";
             }
@@ -58,7 +58,7 @@ public:
         PropertyList(),
         [](const PropertyList&) -> ReturnValue {
             auto& app = Application::GetInstance();
-            const bool is_currently_off = (app.GetAecMode() == kAecOff);
+            const bool is_currently_off = (app.GetDuplexMode() == DuplexMode::kHalfDuplex);
            if (is_currently_off) {
                 return "{\"success\": true, \"message\": \"AEC对话打断模式处于关闭状态\"}";
             }else {

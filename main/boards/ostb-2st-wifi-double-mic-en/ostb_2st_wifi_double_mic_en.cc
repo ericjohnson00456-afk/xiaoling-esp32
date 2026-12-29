@@ -13,7 +13,7 @@
 #include <esp_lcd_nv3023.h>
 #include <esp_lcd_panel_vendor.h>
 #include <esp_log.h>
-#include <wifi_station.h>
+#include <wifi_manager.h>
 
 #include <algorithm>
 
@@ -97,7 +97,7 @@ private:
     void InitializeButtons() {
         boot_button_.OnClick([this]() {
             auto& app = Application::GetInstance();
-            if (app.GetDeviceState() == kDeviceStateStarting && !WifiStation::GetInstance().IsConnected()) {
+            if (app.GetDeviceState() == kDeviceStateStarting && !WifiManager::GetInstance().IsConnected()) {
                 ResetWifiConfiguration();
             }
         });
@@ -230,11 +230,11 @@ public:
         return true;
     }
 
-    void SetPowerSaveMode(bool enabled) override {
-        if (!enabled) {
+    void SetPowerSaveLevel(PowerSaveLevel level) override {
+        if (level != PowerSaveLevel::LOW_POWER) {
             power_save_timer_->WakeUp();
         }
-        WifiBoard::SetPowerSaveMode(enabled);
+        WifiBoard::SetPowerSaveLevel(level);
     }
 };
 

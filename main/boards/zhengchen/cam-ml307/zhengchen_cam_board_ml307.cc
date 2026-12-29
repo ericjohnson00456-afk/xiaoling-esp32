@@ -149,7 +149,7 @@ private:
                 ESP_LOGI(TAG, "非首次启动，禁用双击拍照功能");
                 auto& app = Application::GetInstance();
                 if (app.GetDeviceState() == kDeviceStateIdle) {
-                    app.SetAecMode(app.GetAecMode() == kAecOff ? kAecOnDeviceSide : kAecOff);
+                    app.SetDuplexMode(app.GetDuplexMode() == DuplexMode::kHalfDuplex ? DuplexMode::kFullDuplex : DuplexMode::kHalfDuplex);
                     GetAudioCodec()->SetOutputVolume(60);
                 }
             }

@@ -841,34 +841,19 @@ private:
     }
 
 
-    // "It did not wake up" is otherwise diagnosed by reasoning about logs after the fact.
-    // AudioService has known the answer all along; nothing could ask it.
-    //
-    // All four come from upstream accessors (audio_service.h:125/128/131,
-    // device_state_machine.h:64). The two the fork never surfaced - the VAD flag and the
-    // audio-processor bit - separate "deaf" from "hearing nothing".
     cJSON* BuildAudioJson() {
         cJSON* audio = cJSON_CreateObject();
         auto& app = Application::GetInstance();
         auto& audio_service = app.GetAudioService();
-        // Named for what the bit means. The fork called this one "requested" and reported a
-        // second flag beside it, but IsWakeWordRunning reads an event-group bit: it is the
-        // detector's actual state, not a record of what was asked for.
         cJSON_AddBoolToObject(audio, "wake_word_running", audio_service.IsWakeWordRunning());
-        cJSON_AddBoolToObject(audio, "processor_running",
-                              audio_service.IsAudioProcessorRunning());
         cJSON_AddBoolToObject(audio, "voice_detected", audio_service.IsVoiceDetected());
         cJSON_AddStringToObject(audio, "device_state",
-                                DeviceStateMachine::GetStateName(app.GetDeviceState()));
+                                DeviceStatus::GetStateName(app.GetDeviceState()));
         return audio;
     }
 
     // ---- MCP tools -------------------------------------------------------------------------
     //
-    // Registered in upstream's shape: McpServer::GetInstance(), declarative Property ranges, and
-    // std::unexpected for failures. The error channel is the point - the fork returned cJSON
-    // with ok:false because the older callback signature had nowhere to put a failure, and that
-    // is how a refused face reported success for weeks (D-476).
     void InitializeNeckTools() {
         auto& mcp_server = McpServer::GetInstance();
 
@@ -878,9 +863,9 @@ private:
             "Where the head is now: yaw (horizontal, negative is left) and pitch (vertical, "
             "larger is further up), both in degrees, plus whether a move is still in progress.",
             PropertyList(),
-            [this](const PropertyList&) -> ToolResult {
+            [this](const PropertyList&) -> ReturnValue {
                 if (neck_ == nullptr) {
-                    return std::unexpected("the servo neck did not start; the head cannot move");
+                    throw std::runtime_error("the servo neck did not start; the head cannot move");
                 }
                 cJSON* root = cJSON_CreateObject();
                 cJSON_AddNumberToObject(root, "yaw", neck_->yaw_deg());
@@ -905,12 +890,12 @@ private:
                 // slow deliberate sweep. Default chosen to read as a natural turn.
                 Property("duration_ms", kPropertyTypeInteger, 400, 120, 5000),
             }),
-            [this](const PropertyList& properties) -> ToolResult {
+            [this](const PropertyList& properties) -> ReturnValue {
                 if (neck_ == nullptr) {
-                    return std::unexpected("the servo neck did not start; the head cannot move");
+                    throw std::runtime_error("the servo neck did not start; the head cannot move");
                 }
                 if (!neck_->torque_on()) {
-                    return std::unexpected("torque is off; enable it with self.neck.set_torque "
+                    throw std::runtime_error("torque is off; enable it with self.neck.set_torque "
                                            "before asking the head to move");
                 }
                 int yaw = properties["yaw"].value<int>();
@@ -932,13 +917,13 @@ private:
             PropertyList({
                 Property("on", kPropertyTypeBoolean),
             }),
-            [this](const PropertyList& properties) -> ToolResult {
+            [this](const PropertyList& properties) -> ReturnValue {
                 if (neck_ == nullptr) {
-                    return std::unexpected("the servo neck did not start");
+                    throw std::runtime_error("the servo neck did not start");
                 }
                 bool on = properties["on"].value<bool>();
                 if (!neck_->SetTorque(on)) {
-                    return std::unexpected("the servos did not acknowledge the torque change");
+                    throw std::runtime_error("the servos did not acknowledge the torque change");
                 }
                 return on;
             });
@@ -1156,6 +1141,8 @@ private:
         };
 
         camera_ = new Esp32Camera(video_config);
+        camera_->SetHMirror(false);
+        camera_->SetVFlip(false);
     }
 
 public:

@@ -157,9 +157,7 @@ public:
         auto& app = Application::GetInstance();
         auto dev_state = app.GetDeviceState();
         if (dev_state == kDeviceStateIdle) {
-            app.SetAecMode(is_on ? kAecOnDeviceSide : kAecOff);
-            Settings settings("audio", true);
-            settings.SetInt("aec_mode", app.GetAecMode());
+            app.SetDuplexMode(is_on ? DuplexMode::kFullDuplex : DuplexMode::kHalfDuplex);
         }
     }
 
@@ -224,7 +222,7 @@ public:
         lv_obj_set_ext_click_area(aec_switch_, 10);
         lv_obj_align(aec_switch_, LV_ALIGN_RIGHT_MID, 0, 0);
 #if CONFIG_USE_DEVICE_AEC
-        if (AecMode::kAecOff != app.GetAecMode()) {
+        if (DuplexMode::kHalfDuplex != app.GetDuplexMode()) {
             lv_obj_add_state(aec_switch_, LV_STATE_CHECKED);
         }
         lv_obj_add_event_cb(aec_switch_, aec_switch_event_cb, LV_EVENT_VALUE_CHANGED, this);
@@ -390,7 +388,7 @@ private:
         auto& app = Application::GetInstance();
 #if CONFIG_USE_DEVICE_AEC
         if (app.GetDeviceState() == kDeviceStateIdle) {
-            app.SetAecMode(app.GetAecMode() == kAecOff ? kAecOnDeviceSide : kAecOff);
+            app.SetDuplexMode(app.GetDuplexMode() == DuplexMode::kHalfDuplex ? DuplexMode::kFullDuplex : DuplexMode::kHalfDuplex);
         }
 #endif
         if (app.GetDeviceState() == kDeviceStateStarting || app.GetDeviceState() == kDeviceStateWifiConfiguring) {
@@ -724,11 +722,11 @@ private:
                 auto& app = Application::GetInstance();
                 // vTaskDelay(pdMS_TO_TICKS(2000));
                 if (mode == "kAecOff") {
-                    app.SetAecMode(kAecOff);
+                    app.SetDuplexMode(DuplexMode::kHalfDuplex);
                     return "{\"success\": true, \"message\": \"AEC对话打断模式已关闭\"}";
                 }else {
                     auto& board = Board::GetInstance();
-                    app.SetAecMode(kAecOnDeviceSide);
+                    app.SetDuplexMode(DuplexMode::kFullDuplex);
 
                     return "{\"success\": true, \"message\": \"AEC对话打断模式已开启\"}";
                 }
@@ -743,7 +741,7 @@ private:
             PropertyList(),
             [](const PropertyList&) -> ReturnValue {
                 auto& app = Application::GetInstance();
-                const bool is_currently_off = (app.GetAecMode() == kAecOff);
+                const bool is_currently_off = (app.GetDuplexMode() == DuplexMode::kHalfDuplex);
             if (is_currently_off) {
                     return "{\"success\": true, \"message\": \"AEC语音打断模式处于关闭状态\"}";
                 }else {
