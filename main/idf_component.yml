@@ -45,6 +45,10 @@ dependencies:
     version: ^0.4.1
     rules:
     - if: target not in [esp32]
+  78/uart-eth-modem:
+    version: ~0.7.2
+    rules:
+    - if: target == esp32s3 && $CONFIG{BOARD_TYPE_BREAD_COMPACT_NT26} == True
   78/xiaozhi-fonts: ~1.5.5
   espressif/led_strip: ~3.0.1
   espressif/esp_codec_dev: ~1.6.2
