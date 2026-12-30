@@ -113,7 +113,9 @@ class Apps:
             and all(pkg[k] == self.pkg[k] for k in ("id", "version", "hash", "size"))
         ):
             return True, "miniapp already installed"
-        return self.launch(pkg, source(pkg))
+        started = time.monotonic()
+        data = source(pkg)
+        return self.launch(pkg, data, deadline=started + 14)
 
     def preview(self, title, data):
         if self.pkg and self.pkg.get("id") != "local:preview":
@@ -130,7 +132,7 @@ class Apps:
             local=True,
         )
 
-    def launch(self, pkg, data, local=False):
+    def launch(self, pkg, data, local=False, deadline=None):
         PRIVATE.mkdir(exist_ok=True, mode=0o700)
         with tempfile.TemporaryDirectory(dir=PRIVATE) as tmp:
             path = Path(tmp) / "app.lua"
@@ -144,7 +146,7 @@ class Apps:
                 env={"LANG": "en_US.UTF-8", "PATH": "/usr/bin:/bin"},
             )
             try:
-                first = read(child, 7)
+                first = read(child, max(0, deadline - time.monotonic()) if deadline else 14)
                 if not first.get("ready"):
                     error = first.get("error", "")
                     print(

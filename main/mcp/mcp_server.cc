@@ -276,7 +276,12 @@ void McpServer::ReplyError(const std::string &method, const std::string &id,
 
 void McpServer::GetToolsList(const std::string &id, const std::string &cursor,
                              bool list_user_only_tools) {
+#if CONFIG_BOARD_TYPE_MAC_VOICE_ESP32
+  // Keep the reply and its JSON envelope small on the internal-only heap.
+  constexpr size_t kMaxPayloadSize = 2400;
+#else
   constexpr size_t kMaxPayloadSize = 8000;
+#endif
   std::string result = "{\"tools\":[";
   bool found_cursor = cursor.empty();
   std::string next_cursor;

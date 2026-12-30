@@ -1108,26 +1108,10 @@ void AudioService::OpusCodecTask() {
     while (true) {
         std::unique_lock<std::mutex> lock(audio_queue_mutex_);
         audio_queue_cv_.wait(lock, [this]() {
-#if CONFIG_BOARD_TYPE_MAC_VOICE_ESP32
-            // Return the codec stack and workspace between voice turns. The
-            // producer rechecks the queue under this same mutex on task exit.
-            if (!audio_upload_enabled_ && !local_encoding_benchmark_.load() &&
-                audio_encode_queue_.empty() && audio_decode_queue_.empty()) return true;
-#endif
             return service_stopped_ ||
                 !audio_encode_queue_.empty() ||
                 (!audio_decode_queue_.empty() && audio_playback_queue_.size() < MAX_PLAYBACK_TASKS_IN_QUEUE);
         });
-#if CONFIG_BOARD_TYPE_MAC_VOICE_ESP32
-        if (!audio_upload_enabled_ && !local_encoding_benchmark_.load() &&
-            audio_encode_queue_.empty() && audio_decode_queue_.empty()) {
-            opus_encoder_.reset();
-            return;
-        }
-        if (!service_stopped_ && !opus_encoder_) {
-            opus_encoder_ = std::make_unique<OpusWbEncoder>(16000, 1, OPUS_FRAME_DURATION_MS);
-        }
-#endif
         if (service_stopped_) {
             break;
         }
@@ -1293,6 +1277,24 @@ void AudioService::PushTaskToEncodeQueue(AudioTaskType type, std::vector<int16_t
          !local_encoding_benchmark_.load())) {
         return;
     }
+#if CONFIG_BOARD_TYPE_MAC_VOICE_ESP32
+    // PCM goes straight to the existing uplink queue on this mono LE board.
+    // Avoid allocating the 26 KiB codec stack and Opus workspace on each turn.
+    if (type == kAudioTaskTypeEncodeToOpusQueue && !local_encoding_benchmark_.load()) {
+        if (pcm.size() != 320 || heap_caps_get_largest_free_block(MALLOC_CAP_8BIT) < 2048) return;
+        AmplifyUplinkPcm(pcm);
+        auto packet = std::make_unique<AudioStreamPacket>();
+        packet->frame_duration = OPUS_FRAME_DURATION_MS;
+        packet->sample_rate = 16000;
+        const auto* bytes = reinterpret_cast<const uint8_t*>(pcm.data());
+        packet->payload.assign(bytes, bytes + pcm.size() * sizeof(int16_t));
+        if (opus_packet_queue_.size() >= 8) opus_packet_queue_.pop_front();
+        opus_packet_queue_.push_back(std::move(packet));
+        lock.unlock();
+        if (upload_callbacks_.on_opus_packet_available) upload_callbacks_.on_opus_packet_available();
+        return;
+    }
+#endif
     if (!EnsureOpusTaskLocked()) return;
     auto task = std::make_unique<AudioTask>();
     task->type = type;

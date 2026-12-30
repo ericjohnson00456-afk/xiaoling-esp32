@@ -505,9 +505,7 @@ void Application::Initialize() {
     const std::string version = esp_app_get_description()->version;
     Ui::ShowNotification(std::string(Lang::Strings::VERSION) + version);
     Ui::SetChatMessage("system", "");
-#if !CONFIG_BOARD_TYPE_MAC_VOICE_ESP32
     PlayTone(59);
-#endif
 }
 
 void Application::Run() {
@@ -784,7 +782,14 @@ void Application::InitializeXiaolingConn() {
         board.SetPowerSaveLevel(PowerSaveLevel::PERFORMANCE);
         Schedule([this]() {
             if (xiaoling_conn_ != nullptr) {
+#if CONFIG_BOARD_TYPE_MAC_VOICE_ESP32
+                // The companion profile is fixed for this boot. Avoid overlapping
+                // another TLS handshake with MCP discovery on every reconnect.
+                static bool reported = false;
+                if (!reported) reported = xiaoling_conn_->ReportDeviceCapabilities();
+#else
                 xiaoling_conn_->ReportDeviceCapabilities();
+#endif
             }
         });
         Ui::SetDuplexMode(session_controller_.policy().mode);
@@ -1793,6 +1798,10 @@ void Application::PlayActivationAudio(const char* name) {
 }
 
 void Application::PlayTone(uint16_t tone_id) {
+#if CONFIG_BOARD_TYPE_MAC_VOICE_ESP32
+    // USB host displays status. Leave the internal heap free for reconnects.
+    return;
+#endif
     // 调用者可能位于网络、UI 或定时器任务，统一回到 Application 主任务
     // 操作 Intent 栈和播放器。
     Schedule([this, tone_id]() { PlayPromptTone(tone_id); });
