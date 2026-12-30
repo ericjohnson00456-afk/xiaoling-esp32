@@ -59,9 +59,7 @@ private:
     }
 
     void InitializeButtons() {
-        boot_button_.OnClick([this]() {
-            Application::GetInstance().ToggleChatState();
-        });
+        boot_button_.BindSystemActions();
 
         volume_up_button_.OnClick([this]() {
             auto codec = GetAudioCodec();

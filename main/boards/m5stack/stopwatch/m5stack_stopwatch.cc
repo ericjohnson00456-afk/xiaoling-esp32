@@ -305,9 +305,7 @@ private:
     void InitializeButtons() {
         button1_.BindSystemActions();
 
-        button2_.OnClick([]() {
-            Application::GetInstance().ToggleChatState();
-        });
+        button2_.BindSystemActions();
     }
 
     void InitializePowerSaveTimer() {

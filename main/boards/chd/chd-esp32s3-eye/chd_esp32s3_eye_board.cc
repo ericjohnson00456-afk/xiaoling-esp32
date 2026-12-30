@@ -69,14 +69,7 @@ private:
     }
 
     void InitializeButtons() {
-        boot_button_.OnClick([this]() {
-            auto& app = Application::GetInstance();
-            if (app.GetDeviceState() == kDeviceStateStarting) {
-                EnterWifiConfigMode();
-                return;
-            }
-            app.ToggleChatState();
-        });
+        boot_button_.BindSystemActions();
         boot_button_.OnMultipleClick([this]() {
             ESP_LOGD(TAG, "OnMultipleClick");
             auto& app = Application::GetInstance();

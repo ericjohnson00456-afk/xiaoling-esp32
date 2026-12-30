@@ -300,14 +300,7 @@ private:
 
     void InitializeButtons() {
         //启动期间按下 BOOT 进入配网，否则切换对话状态
-        boot_button_.OnClick([this]() {
-            auto& app = Application::GetInstance();
-            if (app.GetDeviceState() == kDeviceStateStarting) {
-                EnterWifiConfigMode();
-                return;
-            }
-            app.ToggleChatState();
-        });
+        boot_button_.BindSystemActions();
     }
 
 public:

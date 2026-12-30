@@ -129,14 +129,7 @@ private:
     }
 
     void InitializeButtons(bool power_control) {
-        boot_button_.OnClick([this]() {
-            auto& app = Application::GetInstance();
-            if (app.GetDeviceState() == kDeviceStateStarting) {
-                EnterWifiConfigMode();
-                return;
-            }
-            app.ToggleChatState();
-        });
+        boot_button_.BindSystemActions();
 
         if (!power_control) {
             ESP_LOGW(TAG, "TCA9554 unavailable, power button control disabled");

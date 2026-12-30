@@ -254,14 +254,9 @@ private:
         });
 
         auto rec_button = adc_button_[BSP_ADC_BUTTON_REC];
-        rec_button->OnClick([this]() {
-             Application::GetInstance().ToggleChatState();
-        });
+        rec_button->BindSystemActions();
         boot_button_.OnClick([this]() {});
-        boot_button_.OnClick([this]() {
-            auto& app = Application::GetInstance();
-            app.ToggleChatState();
-        });
+        boot_button_.BindSystemActions();
 
 #if CONFIG_USE_DEVICE_AEC
         boot_button_.OnDoubleClick([this]() {

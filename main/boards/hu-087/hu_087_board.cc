@@ -106,14 +106,7 @@ class Hu087Board : public WifiBoard {
     };
 
     void InitializeButtons() {
-        touch_button_.OnClick([this]() {
-            auto& app = Application::GetInstance();
-            if (app.GetDeviceState() == kDeviceStateStarting) {
-                EnterWifiConfigMode();
-                return;
-            }
-            app.ToggleChatState();
-        });
+        touch_button_.BindSystemActions();
 
         touch_button_.OnLongPress([this]() {
             auto codec = GetAudioCodec();

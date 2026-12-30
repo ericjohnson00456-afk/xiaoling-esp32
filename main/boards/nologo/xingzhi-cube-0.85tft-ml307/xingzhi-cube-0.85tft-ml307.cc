@@ -136,10 +136,7 @@ private:
     }
 
     void InitializeButtons() {
-        boot_button_.OnClick([this]() {
-            auto& app = Application::GetInstance();
-            app.ToggleChatState();
-        });
+        boot_button_.BindSystemActions();
     } 
 
     void InitializeNv3023Display() {

@@ -19,14 +19,7 @@ class DfrobotEsp32S3AiCam : public WifiBoard {
     Esp32Camera* camera_;
 
     void InitializeButtons() {
-        boot_button_.OnClick([this]() {
-            auto& app = Application::GetInstance();
-            if (app.GetDeviceState() == kDeviceStateStarting) {
-                EnterWifiConfigMode();
-                return;
-            }
-            app.ToggleChatState();
-        });
+        boot_button_.BindSystemActions();
     }
 
     void InitializeCamera() {

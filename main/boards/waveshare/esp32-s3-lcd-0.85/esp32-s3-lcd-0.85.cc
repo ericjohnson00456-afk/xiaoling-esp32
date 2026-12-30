@@ -158,10 +158,7 @@ private:
     void InitializeButtons() {
 
         pwr_button_.OnPressUp([this]() {
-            pwr_button_.OnClick([this]() {
-                auto& app = Application::GetInstance();
-                app.ToggleChatState();
-            });
+            pwr_button_.BindSystemActions();
             pwr_button_.OnLongPress([this]() {
                 printf("Power button long press\n");
                 if (power_manager_ != nullptr){

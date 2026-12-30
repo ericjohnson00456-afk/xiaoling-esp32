@@ -89,9 +89,7 @@ private:
     }
 
     void InitializeButtons() {
-        boot_button_.OnClick([]() {
-            Application::GetInstance().ToggleChatState();
-        });
+        boot_button_.BindSystemActions();
 
         touch_button_.OnPressDown([]() {
             Application::GetInstance().StartListening();
