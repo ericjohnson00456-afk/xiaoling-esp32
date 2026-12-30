@@ -1,5 +1,8 @@
 #include "system/network_compat.h"
 #include "miniapp/miniapp.h"
+#if CONFIG_BOARD_TYPE_MAC_VOICE_ESP32
+#include "boards/mac-voice-esp32/mac_apps.h"
+#endif
 #include "xiaoling/session/session_voice.h"
 
 #include "system/system_info.h"
@@ -686,9 +689,14 @@ std::string XiaolingSessionVoice::BuildStartMessage(ListeningMode mode) {
 
     cJSON* custom = cJSON_CreateObject();
     cJSON_AddStringToObject(custom, "rid", session_id_.c_str());
-#if CONFIG_MINIAPP
+#if CONFIG_MINIAPP || CONFIG_BOARD_TYPE_MAC_VOICE_ESP32
     char app_id[MINIAPP_ID_MAX + 1], app_version[MINIAPP_VERSION_MAX + 1];
+#if CONFIG_BOARD_TYPE_MAC_VOICE_ESP32
+    MacApps::Identity(app_id, app_version);
+    if (app_id[0]) {
+#else
     if (miniapp_identity(app_id, sizeof(app_id), app_version, sizeof(app_version))) {
+#endif
         cJSON_AddStringToObject(custom, "mode", "miniapp");
         cJSON* app = cJSON_AddObjectToObject(custom, "miniapp");
         cJSON_AddStringToObject(app, "id", app_id);

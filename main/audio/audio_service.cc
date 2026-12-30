@@ -534,6 +534,12 @@ void AudioService::AudioInputTask() {
             continue;
         }
 
+#if CONFIG_BOARD_TYPE_MAC_VOICE_ESP32
+        if (heap_caps_get_largest_free_block(MALLOC_CAP_8BIT) < 2048) {
+            vTaskDelay(pdMS_TO_TICKS(20));
+            continue;
+        }
+#endif
         const uint32_t discard_before = input_discard_state_.load();
         std::vector<int16_t> data;
         if (!ReadAudioData(data, 16000, samples)) {
@@ -547,6 +553,13 @@ void AudioService::AudioInputTask() {
         }
 
         const size_t channels = codec_->input_channels();
+#if CONFIG_BOARD_TYPE_MAC_VOICE_ESP32
+        // UDP already carries one mono processor frame. Move it without a copy.
+        if (!wake_samples && processor_pending.empty() && data.size() == processor_samples * channels) {
+            audio_processor_->Feed(std::move(data));
+            continue;
+        }
+#endif
         if (processor_samples > 0) {
             processor_pending.insert(processor_pending.end(), data.begin(), data.end());
             const size_t processor_frame_size = processor_samples * channels;
@@ -1095,10 +1108,26 @@ void AudioService::OpusCodecTask() {
     while (true) {
         std::unique_lock<std::mutex> lock(audio_queue_mutex_);
         audio_queue_cv_.wait(lock, [this]() {
+#if CONFIG_BOARD_TYPE_MAC_VOICE_ESP32
+            // Return the codec stack and workspace between voice turns. The
+            // producer rechecks the queue under this same mutex on task exit.
+            if (!audio_upload_enabled_ && !local_encoding_benchmark_.load() &&
+                audio_encode_queue_.empty() && audio_decode_queue_.empty()) return true;
+#endif
             return service_stopped_ ||
                 !audio_encode_queue_.empty() ||
                 (!audio_decode_queue_.empty() && audio_playback_queue_.size() < MAX_PLAYBACK_TASKS_IN_QUEUE);
         });
+#if CONFIG_BOARD_TYPE_MAC_VOICE_ESP32
+        if (!audio_upload_enabled_ && !local_encoding_benchmark_.load() &&
+            audio_encode_queue_.empty() && audio_decode_queue_.empty()) {
+            opus_encoder_.reset();
+            return;
+        }
+        if (!service_stopped_ && !opus_encoder_) {
+            opus_encoder_ = std::make_unique<OpusWbEncoder>(16000, 1, OPUS_FRAME_DURATION_MS);
+        }
+#endif
         if (service_stopped_) {
             break;
         }

@@ -1,7 +1,7 @@
 #include <freertos/FreeRTOS.h>
 #include <freertos/task.h>
 #include "sdkconfig.h"
-#if CONFIG_MINIAPP
+#if CONFIG_MINIAPP || CONFIG_BOARD_TYPE_MAC_VOICE_ESP32
 #include "miniapp/miniapp.h"
 #include "miniapp/miniapp_install.h"
 #include "mcp_server.h"
@@ -11,6 +11,12 @@
 #include <cstdio>
 #include <memory>
 
+#if CONFIG_BOARD_TYPE_MAC_VOICE_ESP32
+#include <mutex>
+#include "boards/mac-voice-esp32/mac_apps.h"
+#undef MINIAPP_SOURCE_MAX
+#define MINIAPP_SOURCE_MAX 65536
+#endif
 namespace {
 bool CollectArgumentKeys(const cJSON *args, std::set<std::string> &keys, std::string &error) {
     if (args && !cJSON_IsObject(args)) {
@@ -106,6 +112,10 @@ void Queue(std::function<void()> work, McpToolSuccessCallback failure) {
     else
         failure(McpTextResult{"miniapp worker unavailable", true});
 }
+#if CONFIG_BOARD_TYPE_MAC_VOICE_ESP32
+} // namespace
+#include "boards/mac-voice-esp32/mac_apps.inc"
+#else
 MCP_REGISTER_TOOL(RegisterMiniapp, McpToolGroup::kCommon, 110) {
     server.AddAsyncTool(
         "ls.built_in.miniapp_install", "下载、验证并启动 Lua 小应用，失败时保留当前应用。",
@@ -180,4 +190,5 @@ MCP_REGISTER_TOOL(RegisterMiniapp, McpToolGroup::kCommon, 110) {
         }, ValidateActionArguments);
 }
 } // namespace
+#endif
 #endif

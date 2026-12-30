@@ -54,6 +54,11 @@ std::optional<uint16_t> TonePlayer::SelectWakeupTone() {
 
 void TonePlayer::PlayWakeup(std::function<void(bool)> completion) {
     CancelWakeup();
+#if CONFIG_BOARD_TYPE_MAC_VOICE_ESP32
+    // Do not initialize an MP3 decoder before the first Opus allocation on 4 MB boards.
+    if (completion) completion(true);
+    return;
+#endif
     {
         std::lock_guard<std::mutex> lock(wakeup_mutex_);
         completion_ = std::move(completion);

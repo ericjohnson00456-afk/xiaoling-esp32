@@ -37,11 +37,13 @@ void Application::InitializeAlarm() {
         }
     };
     // 小聆鉴权和 WebSocket 协议握手完成后，再开始云端闹钟全量对账。
+#if !CONFIG_BOARD_TYPE_MAC_VOICE_ESP32
     alarm_flow_.connected_subscription_id = AppEvent::Subscribe(
         AppEvent::Id::XiaolingConnected, [](const AppEvent::Event&) {
             AlarmService::GetInstance().RequestCloudSync();
         });
 
+#endif
     // 本地闹钟不依赖云端鉴权；NVS 就绪后立即恢复，校时完成后自动开始调度。
     if (!AlarmService::GetInstance().Initialize()) {
         ESP_LOGW(kTag, "本地闹钟数据恢复失败");

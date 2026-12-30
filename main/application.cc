@@ -505,7 +505,9 @@ void Application::Initialize() {
     const std::string version = esp_app_get_description()->version;
     Ui::ShowNotification(std::string(Lang::Strings::VERSION) + version);
     Ui::SetChatMessage("system", "");
+#if !CONFIG_BOARD_TYPE_MAC_VOICE_ESP32
     PlayTone(59);
+#endif
 }
 
 void Application::Run() {
@@ -704,6 +706,12 @@ void Application::RunXiaolingActivation() {
 
 void Application::ShowActivationCode(const std::string& code,
                                      const std::string& qrcode) {
+#if CONFIG_BOARD_TYPE_MAC_VOICE_ESP32
+    // The Mac shows the numeric code via USB. Leave the heap available for
+    // HTTPS polling instead of downloading a bitmap and starting Opus here.
+    ESP_LOGI(TAG, "显示激活码: %s, 二维码 URL: %s", code.c_str(), qrcode.c_str());
+    return;
+#endif
     const std::string activation_text =
         std::string(Lang::Strings::ACTIVATION_INSTRUCTIONS) + code;
 
@@ -1305,6 +1313,9 @@ void Application::BeginWakeup(ListeningMode mode, const std::string& wake_word) 
                     if (!scope.IsCurrent()) return;
                     iat_utterance_active_ = false;
                     // 空识别不能撤销上一句已经进入的等待回复阶段。
+#if CONFIG_BOARD_TYPE_MAC_VOICE_ESP32
+                    if (!text.empty()) ESP_LOGI(TAG, "MacVoice IAT bytes=%u", static_cast<unsigned>(text.size()));
+#endif
                     if (!text.empty()) awaiting_voice_reply_ = true;
                     // 非空的最终 IAT 表示用户已经说完。在 TTS URL 到达前显示云端
                     // 思考状态。URL 回调会先设置此标志，再将自己的 UI 更新入队，
