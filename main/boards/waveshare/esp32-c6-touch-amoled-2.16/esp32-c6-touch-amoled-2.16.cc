@@ -15,6 +15,7 @@
 
 #include <driver/i2c_master.h>
 #include <driver/spi_master.h>
+#include <algorithm>
 #include <esp_lcd_panel_vendor.h>
 #include <esp_log.h>
 #include <esp_ota_ops.h>
@@ -150,6 +151,8 @@ private:
     i2c_master_bus_handle_t i2c_bus_;
     Pmic* pmic_ = nullptr;
     Button boot_button_;
+    Button volume_up_button_;
+    Button volume_down_button_;
     CustomLcdDisplay* display_;
     CustomBacklight* backlight_;
     PowerSaveTimer* power_save_timer_;
@@ -201,6 +204,15 @@ private:
 
     void InitializeButtons() {
         boot_button_.BindSystemActions();
+
+        auto adjust_volume = [this](int delta) {
+            auto* codec = GetAudioCodec();
+            codec->SetOutputVolume(std::clamp(codec->output_volume() + delta, 0, 100));
+        };
+        volume_up_button_.OnPressDown([adjust_volume]() { adjust_volume(10); });
+        volume_up_button_.OnLongPressRepeat([adjust_volume]() { adjust_volume(10); });
+        volume_down_button_.OnPressDown([adjust_volume]() { adjust_volume(-10); });
+        volume_down_button_.OnLongPressRepeat([adjust_volume]() { adjust_volume(-10); });
     }
 
     int DisplayPort_DispReset() {
@@ -292,7 +304,10 @@ private:
     }
 
 public:
-    WaveshareEsp32c6TouchAMOLED2inch16() : boot_button_(BOOT_BUTTON_GPIO) {
+    WaveshareEsp32c6TouchAMOLED2inch16()
+        : boot_button_(BOOT_BUTTON_GPIO),
+          volume_up_button_(VOLUME_UP_BUTTON_GPIO),
+          volume_down_button_(VOLUME_DOWN_BUTTON_GPIO, true) {
         InitializePowerSaveTimer();
         InitializeCodecI2c();
         InitializeAxp2101();

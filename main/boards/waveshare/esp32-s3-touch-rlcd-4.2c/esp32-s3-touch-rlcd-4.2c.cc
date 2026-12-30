@@ -5,6 +5,7 @@
 #include <esp_adc/adc_oneshot.h>
 #include <esp_lcd_panel_io.h>
 #include <esp_log.h>
+#include <algorithm>
 
 #include "application.h"
 #include "button.h"
@@ -25,6 +26,8 @@ class WaveshareS3TouchRlcd42c : public WifiBoard {
 private:
     i2c_master_bus_handle_t i2c_bus_ = nullptr;
     Button boot_button_;
+    Button volume_up_button_;
+    Button volume_down_button_;
     St7306Display* display_ = nullptr;
 
     void InitializeI2c() {
@@ -39,6 +42,15 @@ private:
     }
 
     void InitializeButtons() {
+        auto adjust_volume = [this](int delta) {
+            auto* codec = GetAudioCodec();
+            codec->SetOutputVolume(std::clamp(codec->output_volume() + delta, 0, 100));
+        };
+        volume_up_button_.OnPressDown([adjust_volume]() { adjust_volume(10); });
+        volume_up_button_.OnLongPressRepeat([adjust_volume]() { adjust_volume(10); });
+        volume_down_button_.OnPressDown([adjust_volume]() { adjust_volume(-10); });
+        volume_down_button_.OnLongPressRepeat([adjust_volume]() { adjust_volume(-10); });
+
         boot_button_.OnClick([this]() {
             Application::GetInstance().Schedule([this]() {
                 auto& app = Application::GetInstance();
@@ -173,7 +185,10 @@ private:
     }
 
 public:
-    WaveshareS3TouchRlcd42c() : boot_button_(BOOT_BUTTON_GPIO) {
+    WaveshareS3TouchRlcd42c()
+        : boot_button_(BOOT_BUTTON_GPIO),
+          volume_up_button_(VOLUME_UP_BUTTON_GPIO),
+          volume_down_button_(VOLUME_DOWN_BUTTON_GPIO, true) {
         InitializeI2c();
         InitializeButtons();
         InitializeTools();

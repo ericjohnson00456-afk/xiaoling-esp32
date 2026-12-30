@@ -148,6 +148,7 @@ private:
     i2c_master_bus_handle_t i2c_bus_;
     Pmic* pmic_ = nullptr;
     Button boot_button_;
+    Button key_button_;
     CustomLcdDisplay* display_;
     CustomBacklight* backlight_;
     PowerSaveTimer* power_save_timer_;
@@ -198,6 +199,7 @@ private:
 
     void InitializeButtons() {
         boot_button_.BindSystemActions();
+        key_button_.BindSystemActions();
 
 #if CONFIG_USE_DEVICE_AEC
         boot_button_.OnDoubleClick([this]() {
@@ -291,7 +293,8 @@ private:
     }
 
 public:
-    WaveshareEsp32s3TouchAMOLED1inch75() : boot_button_(BOOT_BUTTON_GPIO) {
+    WaveshareEsp32s3TouchAMOLED1inch75()
+        : boot_button_(BOOT_BUTTON_GPIO), key_button_(KEY_BUTTON_GPIO) {
         InitializePowerSaveTimer();
         InitializeCodecI2c();
         InitializeAxp2101();

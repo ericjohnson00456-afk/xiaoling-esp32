@@ -2,6 +2,7 @@
 #include <driver/i2c_master.h>
 #include <driver/spi_common.h>
 #include <esp_log.h>
+#include <algorithm>
 #include "custom_lcd_display.h"
 #include "wifi_board.h"
 #include "application.h"
@@ -19,6 +20,8 @@ class CustomBoard : public WifiBoard {
 private:
     i2c_master_bus_handle_t i2c_bus_;
     Button boot_button_;
+    Button volume_up_button_;
+    Button volume_down_button_;
     CustomLcdDisplay *display_;
     adc_oneshot_unit_handle_t adc1_handle;
     adc_cali_handle_t cali_handle;
@@ -39,6 +42,15 @@ private:
 
     void InitializeButtons() {
         boot_button_.BindSystemActions();
+
+        auto adjust_volume = [this](int delta) {
+            auto* codec = GetAudioCodec();
+            codec->SetOutputVolume(std::clamp(codec->output_volume() + delta, 0, 100));
+        };
+        volume_up_button_.OnPressDown([adjust_volume]() { adjust_volume(10); });
+        volume_up_button_.OnLongPressRepeat([adjust_volume]() { adjust_volume(10); });
+        volume_down_button_.OnPressDown([adjust_volume]() { adjust_volume(-10); });
+        volume_down_button_.OnLongPressRepeat([adjust_volume]() { adjust_volume(-10); });
 
 #if CONFIG_USE_DEVICE_AEC
         boot_button_.OnDoubleClick([this]() {
@@ -123,7 +135,10 @@ private:
     }
 
 public:
-    CustomBoard() : boot_button_(BOOT_BUTTON_GPIO) {
+    CustomBoard()
+        : boot_button_(BOOT_BUTTON_GPIO),
+          volume_up_button_(VOLUME_UP_BUTTON_GPIO),
+          volume_down_button_(VOLUME_DOWN_BUTTON_GPIO, true) {
         InitializeI2c();
         InitializeButtons();
         InitializeTools();
