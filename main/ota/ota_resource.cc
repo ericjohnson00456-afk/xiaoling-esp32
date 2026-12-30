@@ -186,16 +186,10 @@ esp_err_t Ota::CheckResources() {
     return ESP_OK;
 }
 
-bool Ota::VerifyResource(Resource resource, size_t expected_size,
-                         const std::array<uint8_t, 16>& expected_md5) {
-    const esp_partition_t* partition =
-        ::Resource::GetPartition(ToResourcePackage(resource));
-    if (partition == nullptr || expected_size == 0 || expected_size > partition->size) {
-        ESP_LOGE(TAG, "Invalid resource partition or expected size: %u",
-                 static_cast<unsigned>(expected_size));
-        return false;
-    }
+namespace {
 
+bool IsResourceCurrent(const esp_partition_t* partition, size_t expected_size,
+                       const std::array<uint8_t, 16>& expected_md5) {
     constexpr size_t kBufferSize = 4096;
     std::unique_ptr<uint8_t[]> buffer(new (std::nothrow) uint8_t[kBufferSize]);
     if (!buffer) {
@@ -222,33 +216,42 @@ bool Ota::VerifyResource(Resource resource, size_t expected_size,
     return success;
 }
 
-bool Ota::UpgradeResource(Resource resource, const std::string& url, size_t expected_size,
-                          const std::array<uint8_t, 16>& expected_md5,
-                          std::function<void(int progress, size_t speed)> callback) {
-    const ResourcePackage package = ToResourcePackage(resource);
-    const esp_partition_t* partition = ::Resource::GetPartition(package);
-    if (partition == nullptr) {
-        ESP_LOGE(TAG, "Split resource partition is unavailable");
+bool ResourceFits(const esp_partition_t* partition, size_t size) {
+    if (size > partition->size) {
+        ESP_LOGW(TAG, "Skipping %s OTA: %zu bytes exceed partition capacity %zu",
+                 partition->label, size, static_cast<size_t>(partition->size));
         return false;
     }
-    ::Resource::Unload(package);
+    return true;
+}
 
+}  // namespace
+
+Ota::ResourceUpdateResult Ota::UpgradeResource(
+    Resource resource, const ResourceInfo& remote, std::function<bool()> before_write,
+    std::function<void(int progress, size_t speed)> callback) {
+    const ResourcePackage package = ToResourcePackage(resource);
+    const esp_partition_t* partition = ::Resource::GetPartition(package);
+    if (partition == nullptr || remote.size == 0 ||
+        !ResourceFits(partition, remote.size) ||
+        IsResourceCurrent(partition, remote.size, remote.md5)) {
+        return ResourceUpdateResult::Skipped;
+    }
+
+    const auto& url = remote.url;
     auto network = Board::GetInstance().GetNetwork();
     if (network == nullptr) {
-        ::Resource::Reload(package);
-        return false;
+        return ResourceUpdateResult::Failed;
     }
     auto http = network->CreateHttp(0);
     if (http == nullptr) {
         ESP_LOGE(TAG, "Resource download request could not create HTTP client: url=%s", url.c_str());
-        ::Resource::Reload(package);
-        return false;
+        return ResourceUpdateResult::Failed;
     }
     ESP_LOGI(TAG, "Resource download request: method=GET url=%s body=<binary/empty>", url.c_str());
     if (!http->Open("GET", url)) {
         ESP_LOGE(TAG, "Resource download request failed to open: url=%s", url.c_str());
-        ::Resource::Reload(package);
-        return false;
+        return ResourceUpdateResult::Failed;
     }
     const int status = NetworkValue(http->GetStatusCode());
     const size_t content_length = http->GetBodyLength();
@@ -257,15 +260,21 @@ bool Ota::UpgradeResource(Resource resource, const std::string& url, size_t expe
     if (status != 200) {
         ESP_LOGE(TAG, "Resource download returned HTTP %d: url=%s", status, url.c_str());
         http->Close();
-        ::Resource::Reload(package);
-        return false;
+        return ResourceUpdateResult::Failed;
     }
-    if (content_length == 0 || content_length > partition->size ||
-        (expected_size != 0 && content_length != expected_size)) {
+    if (!ResourceFits(partition, content_length)) {
+        http->Close();
+        return ResourceUpdateResult::Skipped;
+    }
+    if (content_length != remote.size) {
         ESP_LOGE(TAG, "Invalid resource size: %u", static_cast<unsigned>(content_length));
         http->Close();
-        ::Resource::Reload(package);
-        return false;
+        return ResourceUpdateResult::Failed;
+    }
+
+    if (!before_write()) {
+        http->Close();
+        return ResourceUpdateResult::Skipped;
     }
 
     constexpr size_t kBufferSize = 4096;
@@ -273,14 +282,14 @@ bool Ota::UpgradeResource(Resource resource, const std::string& url, size_t expe
     std::unique_ptr<char[]> buffer(new (std::nothrow) char[kBufferSize]);
     if (!buffer) {
         http->Close();
-        ::Resource::Reload(package);
-        return false;
+        return ResourceUpdateResult::Failed;
     }
     const size_t erase_size = (content_length + kSectorSize - 1) / kSectorSize * kSectorSize;
+    ::Resource::Unload(package);
     if (esp_partition_erase_range(partition, 0, erase_size) != ESP_OK) {
         http->Close();
         ::Resource::Reload(package);
-        return false;
+        return ResourceUpdateResult::Failed;
     }
 
     Md5 md5;
@@ -295,7 +304,7 @@ bool Ota::UpgradeResource(Resource resource, const std::string& url, size_t expe
             http->Close();
             // The partition has already been erased. Leave it unmounted; the
             // application will reboot immediately and retry the resource OTA.
-            return false;
+            return ResourceUpdateResult::Failed;
         }
         md5.Update(reinterpret_cast<const uint8_t*>(buffer.get()), ret);
         written += static_cast<size_t>(ret);
@@ -320,10 +329,10 @@ bool Ota::UpgradeResource(Resource resource, const std::string& url, size_t expe
 
     std::array<uint8_t, 16> actual{};
     md5.Finish(actual.data());
-    if (expected_size != 0 && actual != expected_md5) {
+    if (actual != remote.md5) {
         ESP_LOGE(TAG, "Downloaded resource MD5 mismatch");
         // Do not expose a corrupt ROMFS image to runtime consumers.
-        return false;
+        return ResourceUpdateResult::Failed;
     }
-    return ::Resource::Reload(package);
+    return ::Resource::Reload(package) ? ResourceUpdateResult::Updated : ResourceUpdateResult::Failed;
 }

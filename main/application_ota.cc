@@ -214,56 +214,55 @@ bool Application::CheckAssetsVersion() {
         if (!item.remote.available) {
             continue;
         }
-        if (ota_flow_.client->VerifyResource(item.resource, item.remote.size,
-                                             item.remote.md5)) {
-            continue;
-        }
-
-        ESP_LOGI(kTag, "Downloading %s resource from %s", item.label,
-                 item.remote.url.c_str());
-        SetDeviceState(kDeviceStateUpgrading);
-        // 先切到升级页，再播放提示音；用户能立即看到当前资源阶段。
-        Ui::ShowUpgradeProgress(item.updating_text, 0);
-        if (!resource_tone_played) {
-            PlayOtaTone(89);
-            resource_tone_played = true;
-        }
-        if (item.resource == Ota::Resource::WakeWord) {
-            // The wake-word model points directly into its mapped ROMFS image.
-            // Stop inference before the partition is unmapped and rewritten.
-            audio_service_.EnableWakeWordDetection(false);
-        } else if (item.resource == Ota::Resource::Tone) {
-            // Every indexed tone address points into the current mmap. Do not
-            // unmap or rewrite the partition until all GMF readers have exited.
-            bool tone_stopped = false;
-            for (int attempt = 1; attempt <= 3; ++attempt) {
-                audio_player_.Stop(PlaybackEndReason::kCancelled);
-                const TickType_t stop_started = xTaskGetTickCount();
-                while (audio_player_.IsPlaying() &&
-                       xTaskGetTickCount() - stop_started < pdMS_TO_TICKS(3000)) {
-                    vTaskDelay(pdMS_TO_TICKS(20));
-                }
-                if (!audio_player_.IsPlaying()) {
-                    tone_stopped = true;
-                    break;
-                }
-                ESP_LOGW(kTag, "Tone playback did not stop before resource update, retry %d/3",
-                         attempt);
+        auto before_write = [&]() {
+            SetDeviceState(kDeviceStateUpgrading);
+            // 先切到升级页，再播放提示音；用户能立即看到当前资源阶段。
+            Ui::ShowUpgradeProgress(item.updating_text, 0);
+            if (!resource_tone_played) {
+                PlayOtaTone(89);
+                resource_tone_played = true;
             }
-            if (!tone_stopped) {
-                // 播放器无法安全停止时只跳过 tone 更新，继续检查其他资源。
-                ESP_LOGW(kTag, "Skipping tone resource update after 3 stop retries");
-                continue;
+            if (item.resource == Ota::Resource::WakeWord) {
+                // The wake-word model points directly into its mapped ROMFS image.
+                // Stop inference before the partition is unmapped and rewritten.
+                audio_service_.EnableWakeWordDetection(false);
+            } else if (item.resource == Ota::Resource::Tone) {
+                // Every indexed tone address points into the current mmap. Do not
+                // unmap or rewrite the partition until all GMF readers have exited.
+                bool tone_stopped = false;
+                for (int attempt = 1; attempt <= 3; ++attempt) {
+                    audio_player_.Stop(PlaybackEndReason::kCancelled);
+                    const TickType_t stop_started = xTaskGetTickCount();
+                    while (audio_player_.IsPlaying() &&
+                           xTaskGetTickCount() - stop_started < pdMS_TO_TICKS(3000)) {
+                        vTaskDelay(pdMS_TO_TICKS(20));
+                    }
+                    if (!audio_player_.IsPlaying()) {
+                        tone_stopped = true;
+                        break;
+                    }
+                    ESP_LOGW(kTag, "Tone playback did not stop before resource update, retry %d/3",
+                             attempt);
+                }
+                if (!tone_stopped) {
+                    // 播放器无法安全停止时只跳过 tone 更新，继续检查其他资源。
+                    ESP_LOGW(kTag, "Skipping tone resource update after 3 stop retries");
+                    return false;
+                }
             }
-        }
-        board.SetPowerSaveLevel(PowerSaveLevel::PERFORMANCE);
-        const bool success = ota_flow_.client->UpgradeResource(
-            item.resource, item.remote.url, item.remote.size, item.remote.md5,
-            [label = std::string(item.updating_text)](int progress, size_t speed) {
+            board.SetPowerSaveLevel(PowerSaveLevel::PERFORMANCE);
+            return true;
+        };
+        const auto result = ota_flow_.client->UpgradeResource(
+            item.resource, item.remote, before_write,
+            [label = item.updating_text](int progress, size_t speed) {
                 Ui::ShowUpgradeProgress(label, progress, speed);
             });
+        if (result == Ota::ResourceUpdateResult::Skipped) {
+            continue;
+        }
         board.SetPowerSaveLevel(PowerSaveLevel::LOW_POWER);
-        if (!success) {
+        if (result == Ota::ResourceUpdateResult::Failed) {
             ESP_LOGE(kTag, "Failed to update %s resource; rebooting in 3 seconds", item.label);
             // 资源更新失败不播放提示音，避免 tone 分区已被擦除时访问失效映射。
             // UI 提示 3 秒后自动重启，下一次启动流程会重新尝试更新。

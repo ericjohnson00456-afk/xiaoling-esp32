@@ -28,12 +28,12 @@ public:
     esp_err_t CheckVersion();
     // Fetches the independently managed wake-word, tone and emoji packages.
     esp_err_t CheckResources();
-    bool VerifyResource(Resource resource, size_t expected_size,
-                        const std::array<uint8_t, 16>& expected_md5);
+    enum class ResourceUpdateResult { Skipped, Updated, Failed };
+    // Prepare readers for unmount only after the response fits the partition.
     // Progress is reported in 0.1% units (0..1000); speed is bytes per second.
-    bool UpgradeResource(Resource resource, const std::string& url, size_t expected_size,
-                         const std::array<uint8_t, 16>& expected_md5,
-                         std::function<void(int progress, size_t speed)> callback);
+    ResourceUpdateResult UpgradeResource(Resource resource, const ResourceInfo& remote,
+                                         std::function<bool()> before_write,
+                                         std::function<void(int progress, size_t speed)> callback);
     bool HasNewVersion() { return has_new_version_; }
     // Progress is reported in 0.1% units (0..1000); speed is bytes per second.
     static bool Upgrade(const std::string& firmware_url,
