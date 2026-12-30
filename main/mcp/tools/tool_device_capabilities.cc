@@ -82,6 +82,18 @@ extern "C" cJSON *miniapp_capabilities() {
     }
     cJSON_AddItemToObject(cJSON_GetObjectItemCaseSensitive(root, "runtime"), "lua_sdk", sdk);
 #endif
+#if CONFIG_BOARD_TYPE_MAC_VOICE_ESP32
+    // The mandatory Mac companion provides the screen, key and Lua VM.
+    cJSON_ReplaceItemInObject(display, "supported", cJSON_CreateTrue());
+    cJSON_AddNumberToObject(display, "width_px", 240);
+    cJSON_AddNumberToObject(display, "height_px", 240);
+    cJSON_AddStringToObject(display, "shape", "rectangle");
+    cJSON_ReplaceItemInObject(cJSON_GetObjectItem(hardware, "input"), "buttons",
+        cJSON_Parse(R"([{"id":"function","label":"Mac 空格键","events":["click"],"reserved_hold_ms":3000}])"));
+    auto *mac = cJSON_Parse(R"({"source_max_bytes":65536,"heap_max_bytes":262144,"retained_source":false,"graphics":{"max_shapes":256,"max_texts":16,"text_max_bytes":63}})");
+    cJSON_AddNumberToObject(mac, "version", MINIAPP_API_VERSION);
+    cJSON_AddItemToObject(cJSON_GetObjectItem(root, "runtime"), "lua_sdk", mac);
+#endif
     return root;
 }
 

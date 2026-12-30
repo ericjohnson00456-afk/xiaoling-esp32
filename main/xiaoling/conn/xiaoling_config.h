@@ -14,7 +14,11 @@
 namespace XiaolingConfig {
 
 constexpr const char* kDeviceId = "";
+#if CONFIG_BOARD_TYPE_MAC_VOICE_ESP32
+constexpr const char* kUplinkAudioEncoding = "raw";
+#else
 constexpr const char* kUplinkAudioEncoding = "opus-wb";
+#endif
 
 enum class Environment {
     Production = 0,

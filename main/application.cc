@@ -704,6 +704,12 @@ void Application::RunXiaolingActivation() {
 
 void Application::ShowActivationCode(const std::string& code,
                                      const std::string& qrcode) {
+#if CONFIG_BOARD_TYPE_MAC_VOICE_ESP32
+    // The Mac shows the numeric code via USB. Leave the heap available for
+    // HTTPS polling instead of downloading a bitmap and starting Opus here.
+    ESP_LOGI(TAG, "显示激活码: %s, 二维码 URL: %s", code.c_str(), qrcode.c_str());
+    return;
+#endif
     const std::string activation_text =
         std::string(Lang::Strings::ACTIVATION_INSTRUCTIONS) + code;
 
@@ -776,7 +782,14 @@ void Application::InitializeXiaolingConn() {
         board.SetPowerSaveLevel(PowerSaveLevel::PERFORMANCE);
         Schedule([this]() {
             if (xiaoling_conn_ != nullptr) {
+#if CONFIG_BOARD_TYPE_MAC_VOICE_ESP32
+                // The companion profile is fixed for this boot. Avoid overlapping
+                // another TLS handshake with MCP discovery on every reconnect.
+                static bool reported = false;
+                if (!reported) reported = xiaoling_conn_->ReportDeviceCapabilities();
+#else
                 xiaoling_conn_->ReportDeviceCapabilities();
+#endif
             }
         });
         Ui::SetDuplexMode(session_controller_.policy().mode);
@@ -1305,6 +1318,9 @@ void Application::BeginWakeup(ListeningMode mode, const std::string& wake_word) 
                     if (!scope.IsCurrent()) return;
                     iat_utterance_active_ = false;
                     // 空识别不能撤销上一句已经进入的等待回复阶段。
+#if CONFIG_BOARD_TYPE_MAC_VOICE_ESP32
+                    if (!text.empty()) ESP_LOGI(TAG, "MacVoice IAT bytes=%u", static_cast<unsigned>(text.size()));
+#endif
                     if (!text.empty()) awaiting_voice_reply_ = true;
                     // 非空的最终 IAT 表示用户已经说完。在 TTS URL 到达前显示云端
                     // 思考状态。URL 回调会先设置此标志，再将自己的 UI 更新入队，
@@ -1782,6 +1798,10 @@ void Application::PlayActivationAudio(const char* name) {
 }
 
 void Application::PlayTone(uint16_t tone_id) {
+#if CONFIG_BOARD_TYPE_MAC_VOICE_ESP32
+    // USB host displays status. Leave the internal heap free for reconnects.
+    return;
+#endif
     // 调用者可能位于网络、UI 或定时器任务，统一回到 Application 主任务
     // 操作 Intent 栈和播放器。
     Schedule([this, tone_id]() { PlayPromptTone(tone_id); });

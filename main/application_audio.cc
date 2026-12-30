@@ -106,6 +106,25 @@ void Application::RegisterAudioEventSubscribers() {
             application->Schedule([application, url = std::move(url), scope]() {
                 if (!scope.IsCurrent()) return;
                 if (CameraService::GetInstance().DeferVoiceMcpTtsUrl(url)) return;
+#if CONFIG_BOARD_TYPE_MAC_VOICE_ESP32
+                // A single BOOT press starts a single turn. Keep the signed URL
+                // off the LAN and let the USB host decode the platform's reply.
+                application->audio_service_.EnableAudioUpload(false);
+                if (application->xiaoling_conn_) {
+                    application->xiaoling_conn_->StopListeningForTts();
+                }
+                application->iat_utterance_active_ = false;
+                application->awaiting_voice_reply_ = false;
+                application->exit_requested_.store(false);
+                application->SetDeviceState(kDeviceStateIdle);
+                application->intent_manager_.Pop(PlaybackIntentId::kVoiceSession);
+                if (TtsPlayer::IsHttpUrl(url) && url.size() < 4096) {
+                    std::printf("\r\nXL_VOICE_REPLY %u %s\r\n",
+                                static_cast<unsigned>(url.size()), url.c_str());
+                    std::fflush(stdout);
+                }
+                return;
+#endif
                 const uint32_t session_id = application->audio_player_.PlayTtsUrl(url);
                 if (session_id == 0) {
                     ESP_LOGW(TAG, "TTS URL 未能立即提交，播放器可能正在暂存");

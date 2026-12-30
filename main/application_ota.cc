@@ -1,3 +1,8 @@
+#include "sdkconfig.h"
+#if CONFIG_BOARD_TYPE_MAC_VOICE_ESP32
+#include <esp_bt.h>
+#include <esp_heap_caps.h>
+#endif
 #include "application.h"
 
 #include "board.h"
@@ -107,6 +112,21 @@ void Application::OtaTask() {
 
     auto& board = Board::GetInstance();
     ota_flow_.client = std::make_unique<Ota>();
+#if CONFIG_BOARD_TYPE_MAC_VOICE_ESP32
+    // Wi-Fi is already up. Return unused BT controller RAM to the audio/TLS heap.
+    // A subsequent BLE setup starts on a fresh boot, never on this controller.
+    const auto before = esp_get_free_heap_size();
+    if (esp_bt_controller_get_status() == ESP_BT_CONTROLLER_STATUS_IDLE) {
+        const auto err = esp_bt_controller_mem_release(ESP_BT_MODE_BTDM);
+        ESP_LOGI(kTag, "MacVoice BT release status=%d bytes=%u", err,
+                 static_cast<unsigned>(esp_get_free_heap_size() - before));
+    }
+    // Single-slot development firmware is maintained via USB. Keep its
+    // matching ROMFS partitions instead of accepting a vendor resource OTA.
+    ota_flow_.client->MarkCurrentVersionValid();
+    CompleteOtaFlow(true);
+    return;
+#endif
     int battery_level = 0;
     bool charging = false;
     bool discharging = false;

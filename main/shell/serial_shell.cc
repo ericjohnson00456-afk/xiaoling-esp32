@@ -1,4 +1,9 @@
 #include "serial_shell.h"
+#include "sdkconfig.h"
+#if CONFIG_BOARD_TYPE_MAC_VOICE_ESP32
+#include "boards/mac-voice-esp32/mac_apps.h"
+#include <cstring>
+#endif
 
 #include "cmd/kv/kv_user.h"
 #include "cmd/device.h"
@@ -68,6 +73,12 @@ void ShellTask(void*) {
         line[line_length] = '\0';
         line_length = 0;
 
+#if CONFIG_BOARD_TYPE_MAC_VOICE_ESP32
+        if (!strncmp(line, "xlack ", 6)) {
+            MacApps::Receive(line + 6);
+            continue;
+        }
+#endif
         int command_ret = 0;
         const esp_err_t ret = esp_console_run(line, &command_ret);
         if (ret == ESP_ERR_NOT_FOUND) {
