@@ -16,7 +16,7 @@ class FlashSizeTests(unittest.TestCase):
         self.addCleanup(work.cleanup)
         self.root = Path(work.name)
         self.partitions = [
-            SimpleNamespace(name="emoji", offset=0x303000, size=0x84000),
+            SimpleNamespace(name="emoji", offset=0x30b000, size=0x7c000),
             SimpleNamespace(name="wake_word", offset=0x387000, size=0x1000),
             SimpleNamespace(name="respak", offset=0x388000, size=0x78000),
         ]
@@ -31,7 +31,7 @@ class FlashSizeTests(unittest.TestCase):
         check_images(self.root, self.manifest, self.partitions, 0x400000)
 
     def test_exact_fit_and_unwritten_partitions(self):
-        self.image(0x303000, "emoji.bin", 0x84000)
+        self.image(0x30b000, "emoji.bin", 0x7c000)
         self.image(0x388000, "respak.bin", 0x78000)
         self.check()
 
@@ -41,7 +41,7 @@ class FlashSizeTests(unittest.TestCase):
             self.check()
 
     def test_middle_partition_overflows_even_with_room_in_flash(self):
-        self.image(0x303000, "emoji.bin", 0x84001)
+        self.image(0x30b000, "emoji.bin", 0x7c001)
         with self.assertRaisesRegex(ValueError, "emoji.*overflow 1 "):
             self.check()
 
