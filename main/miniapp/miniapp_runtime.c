@@ -39,6 +39,7 @@ typedef enum {
 typedef struct {
     miniapp_event_type_t type;
     char button_id[16];
+    char app_id[MINIAPP_ID_MAX + 1];
     void *request;
     uint32_t generation;
 } miniapp_event_t;
@@ -2273,7 +2274,9 @@ static void miniapp_task(void *argument) {
                 if (!L && event.generation == s_buzzer_generation && miniapp_platform_can_reopen()) {
                     miniapp_package_t package;
                     char *source = NULL;
-                    const char *error = miniapp_store_load(&package, &source);
+                    const char *error = event.app_id[0]
+                        ? miniapp_store_load_id(event.app_id, &package, &source)
+                        : miniapp_store_load(&package, &source);
                     if (!error) {
                         miniapp_request_t request = {
                             .package = &package, .source = source, .reopening = true};
@@ -2510,13 +2513,28 @@ void miniapp_install_end(void) {
     taskEXIT_CRITICAL(&s_lock);
 }
 
-int miniapp_reopen(void) {
-    if (miniapp_is_active() || !miniapp_platform_can_reopen() || !miniapp_store_has_app() ||
+static int QueueReopen(const char *id) {
+    if (miniapp_is_active() || !miniapp_platform_can_reopen() ||
         miniapp_init() != 0 || !miniapp_install_begin()) return -1;
+    if (!id || !*id) {
+        if (!miniapp_store_has_app()) {
+            miniapp_install_end();
+            return -1;
+        }
+    }
     miniapp_event_t event = {.type = MINIAPP_EVENT_REOPEN, .generation = s_install_generation};
+    if (id && *id) snprintf(event.app_id, sizeof(event.app_id), "%s", id);
     if (xQueueSend(s_event_queue, &event, 0) == pdTRUE) return 0;
     miniapp_install_end();
     return -1;
+}
+
+int miniapp_reopen(void) {
+    return QueueReopen(NULL);
+}
+
+int miniapp_open_saved(const char *id) {
+    return QueueReopen(id);
 }
 
 bool miniapp_matches(const miniapp_package_t *package) {

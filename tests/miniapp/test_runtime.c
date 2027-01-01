@@ -1,4 +1,5 @@
 #include "runtime_host.h"
+#include "miniapp_store.h"
 /* Exercise production entry points, candidate replacement and result delivery
  * with the real embedded Lua VM. Only hardware/RTOS boundaries are stubbed. */
 #include "../../main/miniapp/miniapp_runtime.c"
@@ -12,6 +13,9 @@ static unsigned source_saves;
 bool miniapp_store_supported(void) { return true; }
 bool miniapp_store_has_app(void) { return source_saves != 0; }
 const char *miniapp_store_load(miniapp_package_t *p, char **source) { return "empty"; }
+const char *miniapp_store_load_id(const char *id, miniapp_package_t *p, char **source) { return "empty"; }
+int miniapp_store_list(miniapp_store_entry_t *entries, int max_entries) { return 0; }
+bool miniapp_store_remove(const char *id) { return false; }
 const char *miniapp_store_save(const miniapp_package_t *p, const char *source) {
     if (source_save_fails) return "flash write failed";
     ++source_saves;

@@ -1,0 +1,8 @@
+# 4 MiB Xiaomiao terminal profile: enlarged app slot, 8-slot miniapp store (4KB header + 64KB source), UI respak.
+# Name,     Type, SubType, Offset,   Size,     Flags
+nvs,        data, nvs,     0x9000,   0x4000,
+otadata,    data, ota,     0xd000,   0x2000,
+phy_init,   data, phy,     0xf000,   0x1000,
+ota_0,      app,  ota_0,   0x10000,  0x2f0000,
+miniapp_src,data, 0x40,    0x300000, 0x88000,
+respak,     data, spiffs,  0x388000, 0x78000,

@@ -30,15 +30,18 @@ void QrCodeView::CreateUi() {
         return;
     }
 
+    const auto layout = display_->GetLayout();
+    const bool compact_landscape =
+        display_->width() <= 160 && display_->height() <= 136;
     root_ = lv_obj_create(screen);
     lv_obj_set_size(root_, LV_HOR_RES, LV_VER_RES);
     lv_obj_set_style_radius(root_, 0, 0);
-    lv_obj_set_style_pad_all(root_, theme->spacing(4), 0);
+    lv_obj_set_style_pad_all(root_, theme->spacing(compact_landscape ? 2 : 4), 0);
+    lv_obj_set_style_pad_column(root_, theme->spacing(2), 0);
     lv_obj_set_style_border_width(root_, 0, 0);
     lv_obj_set_style_bg_color(root_, theme->background_color(), 0);
     lv_obj_set_style_bg_opa(root_, LV_OPA_COVER, 0);
-    const auto layout = display_->GetLayout();
-    lv_obj_set_flex_flow(root_, LV_FLEX_FLOW_COLUMN);
+    lv_obj_set_flex_flow(root_, compact_landscape ? LV_FLEX_FLOW_ROW : LV_FLEX_FLOW_COLUMN);
     lv_obj_set_flex_align(root_, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
     lv_obj_set_scrollbar_mode(root_, LV_SCROLLBAR_MODE_OFF);
 
@@ -52,10 +55,18 @@ void QrCodeView::CreateUi() {
     lv_image_set_align(image_widget_, LV_IMAGE_ALIGN_CONTAIN);
 
     message_label_ = lv_label_create(root_);
-    lv_obj_set_width(message_label_, layout.chat_bar_width > 0
-        ? layout.chat_bar_width : LV_HOR_RES);
-    lv_obj_set_style_pad_hor(message_label_, theme->spacing(8), 0);
-    lv_obj_set_style_text_align(message_label_, LV_TEXT_ALIGN_CENTER, 0);
+    if (compact_landscape) {
+        const int qrcode_width = layout.qrcode_size > 0
+            ? layout.qrcode_size : display_->height();
+        const int text_width = display_->width() - qrcode_width - 12;
+        lv_obj_set_width(message_label_, text_width > 0 ? text_width : LV_HOR_RES / 2);
+        lv_obj_set_style_text_align(message_label_, LV_TEXT_ALIGN_LEFT, 0);
+    } else {
+        lv_obj_set_width(message_label_, layout.chat_bar_width > 0
+            ? layout.chat_bar_width : LV_HOR_RES);
+        lv_obj_set_style_pad_hor(message_label_, theme->spacing(8), 0);
+        lv_obj_set_style_text_align(message_label_, LV_TEXT_ALIGN_CENTER, 0);
+    }
     lv_label_set_long_mode(message_label_, LV_LABEL_LONG_WRAP);
     lv_obj_set_style_text_color(message_label_, theme->text_color(), 0);
     lv_obj_add_flag(root_, LV_OBJ_FLAG_HIDDEN);

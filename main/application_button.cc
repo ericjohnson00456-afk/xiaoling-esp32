@@ -167,6 +167,10 @@ void Application::ProcessButtonClick(uint8_t click_count) {
                 Board::GetInstance().EnterNetworkConfigMode()) {
                 return;
             }
+            if (!Board::GetInstance().HasAudioInput() ||
+                !Board::GetInstance().HasAudioOutput()) {
+                break;
+            }
             ToggleChatState();
             break;
         case 2:

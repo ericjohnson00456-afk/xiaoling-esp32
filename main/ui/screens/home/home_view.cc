@@ -41,6 +41,10 @@ bool IsCompactPortrait(const Display* display) {
     return display != nullptr && display->width() <= 160 && display->height() >= 200;
 }
 
+bool IsCompactLandscape(const Display* display) {
+    return display != nullptr && display->width() <= 160 && display->height() <= 136;
+}
+
 size_t NextUtf8Offset(const std::string& text, size_t offset) {
     if (offset >= text.size()) {
         return text.size();
@@ -217,7 +221,11 @@ void HomeView::CreateUi() {
     // 单行字幕贴住区域底部；换行时标签按内容高度向上增长，最多三行。
     lv_obj_set_height(subtitle_label_, LV_SIZE_CONTENT);
     lv_obj_set_style_max_height(
-        subtitle_label_, text_font != nullptr ? text_font->line_height * 3 : 60, 0);
+        subtitle_label_,
+        text_font != nullptr
+            ? text_font->line_height * (IsCompactLandscape(display_) ? 2 : 3)
+            : 60,
+        0);
     lv_obj_set_style_text_align(subtitle_label_, LV_TEXT_ALIGN_CENTER, 0);
     lv_obj_set_style_text_color(subtitle_label_, theme->text_color(), 0);
     lv_obj_align(subtitle_label_, LV_ALIGN_BOTTOM_MID, 0, -theme->spacing(4));
@@ -389,7 +397,11 @@ void HomeView::CreateUi() {
     // 不用省略号替换尾部。标签底部对齐，新增行向上扩展，最多三行。
     lv_obj_set_height(subtitle_label_, LV_SIZE_CONTENT);
     lv_obj_set_style_max_height(
-        subtitle_label_, text_font != nullptr ? text_font->line_height * 3 : 60, 0);
+        subtitle_label_,
+        text_font != nullptr
+            ? text_font->line_height * (IsCompactLandscape(display_) ? 2 : 3)
+            : 60,
+        0);
     lv_label_set_long_mode(subtitle_label_, LV_LABEL_LONG_WRAP);
     lv_obj_set_style_text_align(subtitle_label_, LV_TEXT_ALIGN_CENTER, 0);
     lv_obj_set_style_text_color(subtitle_label_, theme->text_color(), 0);

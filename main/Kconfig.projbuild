@@ -296,6 +296,9 @@ choice BOARD_TYPE
     config BOARD_TYPE_ZECTRIX_S3_EPAPER_4_2
         bool "Zectrix S3 ePaper 4.2"
         depends on IDF_TARGET_ESP32S3
+    config BOARD_TYPE_XIAOMIAO_ESP32
+        bool "Xiaomiao ESP32 Handheld (小喵掌机)"
+        depends on IDF_TARGET_ESP32
     config BOARD_TYPE_XMINI_C3_V3
         bool "Xmini C3 V3"
         depends on IDF_TARGET_ESP32C3

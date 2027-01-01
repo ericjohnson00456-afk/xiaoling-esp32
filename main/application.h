@@ -117,6 +117,7 @@ public:
     void HandleButtonLongPress();
     // 清除 Wi-Fi 配置、重置小聆连接并进入配网状态；五击和串口 wifi 命令共用。
     void ClearNetworkConfiguration();
+    bool RequestOtaCheck();
 
     // 外部唤醒入口：可跨任务调用，统一投递到主任务替换语音会话。
     void WakeWordInvoke(const std::string& wake_word);
